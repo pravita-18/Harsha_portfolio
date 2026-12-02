@@ -1,0 +1,125 @@
+import gsap from 'gsap';
+import { ScrollTrigger } from 'gsap/ScrollTrigger';
+import Lenis from 'lenis';
+
+gsap.registerPlugin(ScrollTrigger);
+
+export const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+let lenis = null;
+
+// Lenis drives the scroll, GSAP's ticker drives Lenis, so ScrollTrigger and Lenis share one clock.
+export function startSmoothScroll() {
+  if (reducedMotion()) return () => {};
+  lenis = new Lenis({ duration: 1.1, smoothWheel: true });
+  lenis.on('scroll', ScrollTrigger.update);
+  const tick = (t) => lenis.raf(t * 1000);
+  gsap.ticker.add(tick);
+  gsap.ticker.lagSmoothing(0);
+  return () => {
+    gsap.ticker.remove(tick);
+    lenis.destroy();
+    lenis = null;
+  };
+}
+
+export function scrollToTarget(target) {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!el) return;
+  if (lenis) lenis.scrollTo(el, { offset: 0 });
+  else el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
+}
+
+export function stopScroll(stop) {
+  if (!lenis) return;
+  stop ? lenis.stop() : lenis.start();
+}
+
+// Split an element's text into word spans for reveal animations.
+export function splitWords(el) {
+  if (el.dataset.splitDone) return el.querySelectorAll('.w > span');
+  const text = el.textContent.trim();
+  el.setAttribute('aria-label', text);
+  el.textContent = '';
+  text.split(/\s+/).forEach((word, i) => {
+    const outer = document.createElement('span');
+    const inner = document.createElement('span');
+    outer.className = 'w';
+    outer.setAttribute('aria-hidden', 'true');
+    inner.textContent = word;
+    outer.append(inner);
+    if (i) el.append(' ');
+    el.append(outer);
+  });
+  el.dataset.splitDone = '1';
+  return el.querySelectorAll('.w > span');
+}
+
+// Generic scroll animations wired by data attributes, so sections stay markup-only.
+export function initScrollAnimations(root) {
+  const ctx = gsap.context(() => {
+    gsap.utils.toArray('[data-reveal]').forEach((el) => {
+      gsap.from(el, {
+        y: 48, autoAlpha: 0, duration: 1, ease: 'power3.out',
+        scrollTrigger: { trigger: el, start: 'top 88%' },
+      });
+    });
+
+    gsap.utils.toArray('[data-stagger]').forEach((group) => {
+      gsap.from(group.children, {
+        y: 40, autoAlpha: 0, duration: 0.8, ease: 'power3.out', stagger: 0.08,
+        scrollTrigger: { trigger: group, start: 'top 85%' },
+      });
+    });
+
+    gsap.utils.toArray('[data-split]').forEach((el) => {
+      gsap.from(splitWords(el), {
+        yPercent: 110, duration: 0.9, ease: 'power4.out', stagger: 0.035,
+        scrollTrigger: { trigger: el, start: 'top 85%' },
+      });
+    });
+
+    // Story paragraph: words light up as you read through it.
+    gsap.utils.toArray('[data-scrub-words]').forEach((el) => {
+      gsap.fromTo(splitWords(el), { opacity: 0.15 }, {
+        opacity: 1, stagger: 0.05, ease: 'none',
+        scrollTrigger: { trigger: el, start: 'top 80%', end: 'bottom 55%', scrub: true },
+      });
+    });
+
+    gsap.utils.toArray('[data-count]').forEach((el) => {
+      const end = Number(el.dataset.count);
+      const obj = { v: 0 };
+      gsap.to(obj, {
+        v: end, duration: 1.8, ease: 'power2.out',
+        onUpdate: () => { el.textContent = Math.round(obj.v); },
+        scrollTrigger: { trigger: el, start: 'top 90%' },
+      });
+    });
+
+    gsap.utils.toArray('[data-parallax]').forEach((el) => {
+      gsap.to(el, {
+        yPercent: Number(el.dataset.parallax), ease: 'none',
+        scrollTrigger: { trigger: el.parentElement, start: 'top bottom', end: 'bottom top', scrub: true },
+      });
+    });
+
+    gsap.utils.toArray('[data-drift]').forEach((el) => {
+      gsap.fromTo(el, { xPercent: 0 }, {
+        xPercent: Number(el.dataset.drift), ease: 'none',
+        scrollTrigger: { trigger: el, start: 'top bottom', end: 'bottom top', scrub: true },
+      });
+    });
+
+    // Timeline spine draws itself as you scroll through it (CSS reads --draw).
+    gsap.utils.toArray('[data-draw]').forEach((el) => {
+      gsap.fromTo(el, { '--draw': 0 }, {
+        '--draw': 1, ease: 'none',
+        scrollTrigger: { trigger: el, start: 'top 70%', end: 'bottom 60%', scrub: true },
+      });
+    });
+  }, root);
+  return () => ctx.revert();
+}
+
+export { gsap, ScrollTrigger };
