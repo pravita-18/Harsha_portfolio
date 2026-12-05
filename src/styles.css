@@ -266,9 +266,14 @@ section:focus { outline: none; }
 
 /* ============ Hero: The Open Sea ============ */
 .hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 6rem 0 7rem; }
-.hero__stage { position: absolute; inset: 0; background: var(--bg); }
-.hero__canvas { width: 100%; height: 100%; display: block; }
-.hero__fallback {
+/* The 3D world: one fixed canvas behind every section (World.jsx). */
+main { position: relative; z-index: 1; }
+.world { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
+.world__scrim {
+  position: absolute; inset: 0; pointer-events: none; opacity: 0;
+  background: linear-gradient(90deg, rgba(7, 19, 29, 0.72) 0%, rgba(7, 19, 29, 0.5) 55%, rgba(7, 19, 29, 0.58) 100%);
+}
+.world__fallback {
   position: absolute; inset: 0;
   background:
     radial-gradient(circle at 74% 30%, #f6eedc 0 2.8%, rgba(216, 199, 164, 0.35) 3.2%, transparent 16%),
@@ -280,7 +285,8 @@ section:focus { outline: none; }
     linear-gradient(90deg, rgba(7, 19, 29, 0.8) 0%, rgba(7, 19, 29, 0.35) 45%, transparent 70%),
     linear-gradient(to bottom, transparent 70%, var(--bg));
 }
-.hero__bars i { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 3; pointer-events: none; animation: bars 2.4s 0.5s var(--ease) forwards; }
+.hero__bars i { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 3; pointer-events: none; }
+.world-ready .hero__bars i { animation: bars 2.4s 0.3s var(--ease) forwards; }
 .hero__bars i:first-child { top: 0; transform-origin: top; }
 .hero__bars i:last-child { bottom: 0; transform-origin: bottom; }
 @keyframes bars { to { transform: scaleY(0); } }
@@ -328,7 +334,7 @@ section:focus { outline: none; }
 .about {
   background:
     radial-gradient(ellipse 55% 45% at 12% 25%, rgba(244, 185, 66, 0.1), transparent 70%),
-    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(71, 124, 120, 0.08), transparent 70%), var(--bg);
+    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(71, 124, 120, 0.08), transparent 70%);
 }
 .about__grid { display: grid; grid-template-columns: minmax(260px, 5fr) 7fr; gap: clamp(2.5rem, 7vw, 7rem); align-items: start; }
 .portrait { position: relative; margin: 0; }
@@ -372,7 +378,7 @@ section:focus { outline: none; }
 .journey {
   background:
     radial-gradient(ellipse 70% 40% at 50% 100%, rgba(71, 124, 120, 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 30% at 85% 8%, rgba(244, 185, 66, 0.07), transparent 70%), var(--bg);
+    radial-gradient(ellipse 45% 30% at 85% 8%, rgba(244, 185, 66, 0.07), transparent 70%);
 }
 /* A row of harbour lights twinkling along the top of the section. */
 .journey::before {
@@ -417,8 +423,7 @@ section:focus { outline: none; }
 .projects {
   padding-top: clamp(5rem, 8vw, 7rem); padding-bottom: 0;
   background:
-    radial-gradient(ellipse 55% 45% at 50% 62%, rgba(214, 168, 79, 0.11), transparent 70%),
-    linear-gradient(180deg, var(--bg), #0b1a1f 50%, var(--bg));
+    radial-gradient(ellipse 55% 45% at 50% 62%, rgba(214, 168, 79, 0.11), transparent 70%);
 }
 .projects__head { margin-bottom: 2.5rem; }
 .projects__head .h2 { margin-bottom: 1rem; }
@@ -500,7 +505,7 @@ section:focus { outline: none; }
 .goals {
   background:
     radial-gradient(circle at 86% 28%, transparent 0 32%, var(--bg) 62%),
-    repeating-conic-gradient(from 0deg at 86% 28%, rgba(214, 168, 79, 0.09) 0 0.35deg, transparent 0.35deg 11.25deg), var(--bg);
+    repeating-conic-gradient(from 0deg at 86% 28%, rgba(214, 168, 79, 0.09) 0 0.35deg, transparent 0.35deg 11.25deg);
 }
 .goals__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: clamp(3rem, 6vw, 5rem) 0; }
 .goal { padding: clamp(2rem, 4vw, 3rem); display: grid; gap: 1.25rem; align-content: start; background: var(--parchment); color: var(--ink); box-shadow: inset 0 0 60px rgba(110, 70, 25, 0.4), 0 30px 60px -30px #000; }
@@ -523,7 +528,7 @@ section:focus { outline: none; }
   background:
     radial-gradient(circle at 12% 30%, rgba(244, 185, 66, 0.1), transparent 20%),
     radial-gradient(circle at 88% 18%, rgba(244, 185, 66, 0.08), transparent 18%),
-    radial-gradient(circle at 70% 85%, rgba(244, 185, 66, 0.07), transparent 22%), var(--bg);
+    radial-gradient(circle at 70% 85%, rgba(244, 185, 66, 0.07), transparent 22%);
 }
 /* Floating lanterns drifting over the cove. */
 .beyond::before, .beyond::after {
@@ -555,7 +560,7 @@ section:focus { outline: none; }
 .interest p { color: var(--muted); max-width: 34ch; position: relative; }
 
 /* ============ Uncharted Waters (Opportunities) ============ */
-.opps { background: linear-gradient(180deg, var(--bg), #092125 35%, #092125 65%, var(--bg)); }
+.opps { background: linear-gradient(180deg, transparent, rgba(9, 33, 37, 0.5) 35%, rgba(9, 33, 37, 0.5) 65%, transparent); }
 .opps::before {
   content: ''; position: absolute; inset: -20% -50%; pointer-events: none; opacity: 0.6;
   background:
@@ -572,7 +577,7 @@ section:focus { outline: none; }
 .opps__list li:hover .opps__mark { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 12px rgba(244, 185, 66, 0.6); }
 
 /* ============ Final Destination (Contact) ============ */
-.contact { padding-bottom: 7rem; background: radial-gradient(ellipse 50% 40% at 92% 88%, rgba(244, 185, 66, 0.12), transparent 70%), var(--bg); }
+.contact { padding-bottom: 7rem; background: radial-gradient(ellipse 50% 40% at 92% 88%, rgba(244, 185, 66, 0.12), transparent 70%); }
 /* Lighthouse beam sweeping slowly across the last island. */
 .contact::before {
   content: ''; position: absolute; width: 240vmax; height: 240vmax; left: calc(92% - 120vmax); top: calc(88% - 120vmax); pointer-events: none;
@@ -635,5 +640,51 @@ section:focus { outline: none; }
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; }
   .pcard { transform: none; }
+  .hero__bars { display: none; }
+}
+
+/* ============ Loader ============ */
+.loader {
+  position: fixed; inset: 0; z-index: 90; display: grid; place-content: center; justify-items: center; gap: 1.25rem; background: var(--bg);
+  font-family: var(--f-display); font-size: 0.75rem; letter-spacing: 0.32em; text-transform: uppercase; color: var(--gold);
+  transition: opacity 1s var(--ease), visibility 1s;
+}
+.world-ready .loader { opacity: 0; visibility: hidden; }
+.loader__compass { width: 64px; color: var(--gold); filter: drop-shadow(0 0 14px rgba(244, 185, 66, 0.45)); }
+.loader__needle { transform-origin: 32px 32px; animation: needle 2.4s var(--ease) infinite alternate; }
+@keyframes needle { from { transform: rotate(-40deg); } to { transform: rotate(50deg); } }
+
+/* ============ Collected along the way (skills) ============ */
+.haul { margin-top: clamp(4rem, 9vw, 7rem); }
+.haul__head { display: flex; justify-content: space-between; align-items: baseline; flex-wrap: wrap; gap: 1rem; margin-bottom: 2rem; border-bottom: 1px solid var(--line); padding-bottom: 1rem; }
+.haul__title { font-size: clamp(1.8rem, 3.5vw, 2.8rem); color: var(--parch); }
+.haul__count { font-family: var(--f-display); letter-spacing: 0.2em; text-transform: uppercase; font-size: 0.75rem; color: var(--muted); }
+.haul__count span { color: var(--glow); font-size: 1.4rem; margin-right: 0.2rem; text-shadow: 0 0 18px rgba(244, 185, 66, 0.5); }
+.haul__items { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(100%, 210px), 1fr)); gap: 1rem; }
+/* GSAP moves the <li>; hover effects live on the inner card so the two transforms never fight. */
+.relic { perspective: 900px; }
+.relic__card {
+  display: grid; grid-template-columns: auto 1fr; grid-template-rows: auto auto; column-gap: 1rem; align-items: center;
+  padding: 1.1rem 1.25rem; border: 1px solid var(--line); background: var(--panel); backdrop-filter: blur(6px);
+  transition: border-color 0.4s, transform 0.5s var(--ease), box-shadow 0.4s;
+}
+.relic:hover .relic__card { border-color: var(--gold); transform: translateY(-4px) rotateX(8deg); box-shadow: 0 18px 40px -18px rgba(244, 185, 66, 0.45); }
+.relic__icon {
+  grid-row: span 2; width: 46px; height: 46px; padding: 9px; border-radius: 50%; fill: none; stroke: #2b1d0e; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round;
+  background: radial-gradient(circle at 35% 30%, #f6d68a, #D6A84F 55%, #8a6224); box-shadow: 0 0 0 1px #f1d28e, 0 0 18px rgba(244, 185, 66, 0.35);
+  transition: transform 0.7s var(--ease);
+}
+.relic:hover .relic__icon { transform: rotateY(180deg); }
+.relic__name { font-family: var(--f-head); font-weight: 600; font-size: 1.3rem; color: var(--parch); line-height: 1.1; }
+.relic__from { font-size: 0.72rem; letter-spacing: 0.08em; color: var(--muted); }
+
+/* ============ Finale: night turns to dawn behind this ============ */
+.finale { min-height: 90svh; display: grid; place-content: center; text-align: center; justify-items: center; gap: 1.5rem; margin-top: clamp(4rem, 10vw, 8rem); }
+.finale__kicker { font-family: var(--f-display); font-size: 0.78rem; letter-spacing: 0.4em; text-transform: uppercase; color: var(--glow); }
+.finale__line { font-family: var(--f-display); font-weight: 600; font-size: clamp(2.2rem, 6.5vw, 5.8rem); line-height: 1.05; max-width: 16ch; color: #fbf1db; filter: drop-shadow(0 4px 22px rgba(0, 0, 0, 0.55)); } /* not text-shadow: word masks would clip it into boxes */
+.finale__motto { font-family: var(--f-head); font-style: italic; font-size: clamp(1.2rem, 2vw, 1.6rem); color: var(--parch); }
+
+@media (prefers-reduced-motion: reduce) {
+  .loader__needle { animation: none; }
   .hero__bars { display: none; }
 }

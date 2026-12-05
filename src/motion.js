@@ -132,6 +132,22 @@ export function initScrollAnimations(root) {
       });
     });
 
+    // Items scattered across the screen fly into the satchel as you scroll; the counter keeps the tally.
+    gsap.utils.toArray('[data-collect]').forEach((group) => {
+      const items = group.children;
+      const counter = group.parentElement.querySelector('[data-collected]');
+      gsap.from(items, {
+        x: () => gsap.utils.random(-0.35, 0.35) * window.innerWidth,
+        y: () => gsap.utils.random(120, 320),
+        rotation: () => gsap.utils.random(-50, 50),
+        scale: 0.5, autoAlpha: 0, ease: 'power2.out', stagger: 0.25,
+        scrollTrigger: {
+          trigger: group, start: 'top 90%', end: 'center 55%', scrub: 0.6,
+          onUpdate: (st) => { if (counter) counter.textContent = Math.round(st.progress * items.length); },
+        },
+      });
+    });
+
     // Timeline spine draws itself as you scroll through it (CSS reads --draw).
     gsap.utils.toArray('[data-draw]').forEach((el) => {
       gsap.fromTo(el, { '--draw': 0 }, {

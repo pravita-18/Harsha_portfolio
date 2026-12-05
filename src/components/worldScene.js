@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { mergeVertices } from 'three/examples/jsm/utils/BufferGeometryUtils.js';
 
-const C = {
+export const C = {
   zenith: '#040c13', horizon: '#1b3954', deep: '#04101a', crest: '#477C78',
   gold: '#D6A84F', parch: '#E6D5B8', glow: '#F4B942', moon: '#f6eedc', moonGlow: '#d8c7a4',
 };
@@ -54,24 +54,26 @@ const canvasTexture = (w, h, draw) => {
   return t;
 };
 
-export function createHeroScene(canvas, { still = false } = {}) {
-  const small = window.innerWidth < 768;
-  const renderer = new THREE.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
-  renderer.setPixelRatio(Math.min(window.devicePixelRatio, small ? 1.5 : 1.75));
-  renderer.outputColorSpace = THREE.SRGBColorSpace;
-  renderer.toneMapping = THREE.ACESFilmicToneMapping;
-  renderer.setClearColor(C.zenith);
+// Night palette, and the dawn it turns into at the final destination.
+const NIGHT = { zenith: C.zenith, horizon: C.horizon, moonGlow: C.moonGlow, moon: C.moon, deep: C.deep, hemi: '#36597a', key: '#d9d2c0', cloud: '#3b5874' };
+const DAWN = { zenith: '#1a2747', horizon: '#c4744a', moonGlow: '#ffb35e', moon: '#fff0c4', deep: '#0e1a28', hemi: '#c48a62', key: '#ffc993', cloud: '#d39a7c' };
+// At dawn the moon's place is taken by a sun sitting on the horizon, so its glitter path runs to the ship.
+const SUN = new THREE.Vector3(0.3, 0.035, -1).normalize();
 
-  const scene = new THREE.Scene();
+// Builds the sea, sky and ship into `scene` (owned by React Three Fiber). The caller drives the camera.
+export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
+  const root = new THREE.Group();
+  scene.add(root);
   scene.fog = new THREE.Fog(C.horizon, 30, 170);
-  const camera = new THREE.PerspectiveCamera(42, 1, 0.1, 1000);
 
   const disposables = [];
   const track = (x) => { disposables.push(x); return x; };
 
   const U = {
     uTime: { value: 0 },
-    uMoonDir: { value: MOON },
+    uStars: { value: 1 },
+    uFog: { value: 0 },
+    uMoonDir: { value: MOON.clone() },
     uZenith: { value: new THREE.Color(C.zenith) },
     uHorizon: { value: new THREE.Color(C.horizon) },
     uMoonGlow: { value: new THREE.Color(C.moonGlow) },
@@ -81,7 +83,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
     uGlint: { value: new THREE.Color(C.glow) },
     uWaves: { value: WAVES },
     uRipples: { value: RIPPLES },
-    uPR: { value: renderer.getPixelRatio() },
+    uPR: { value: pixelRatio },
   };
 
   // ---- Sky dome: gradient, moon halo and a cratered moon disc.
@@ -116,7 +118,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
     })),
   );
   sky.renderOrder = -2;
-  scene.add(sky);
+  root.add(sky);
 
   // ---- Stars that twinkle and fade toward the horizon and the moon.
   const starCount = small ? 700 : 1600;
@@ -139,21 +141,21 @@ export function createHeroScene(canvas, { still = false } = {}) {
     uniforms: U, transparent: true, depthWrite: false, blending: THREE.AdditiveBlending,
     vertexShader: /* glsl */ `
       attribute float aSize; attribute float aPhase;
-      uniform float uTime, uPR; uniform vec3 uMoonDir;
+      uniform float uTime, uPR, uStars; uniform vec3 uMoonDir;
       varying float vA;
       void main() {
         gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0);
         gl_PointSize = aSize * uPR;
         vec3 d = normalize(position);
         float tw = 0.6 + 0.4 * sin(uTime * (0.7 + aPhase * 1.6) + aPhase * 40.0);
-        vA = tw * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.94, 0.99, dot(d, uMoonDir)));
+        vA = uStars * tw * smoothstep(0.03, 0.3, d.y) * (1.0 - smoothstep(0.94, 0.99, dot(d, uMoonDir)));
       }`,
     fragmentShader: /* glsl */ `
       varying float vA;
       void main() { float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)); gl_FragColor = vec4(1.0, 0.95, 0.85, a * vA); }`,
   })));
   stars.renderOrder = -1;
-  scene.add(stars);
+  root.add(stars);
 
   // ---- Ocean: swell displaced in the vertex shader, ripples and moon glitter in the fragment shader.
   const seg = small ? 140 : 240;
@@ -176,6 +178,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
       ${WAVE_GLSL}
       ${SKY_GLSL}
       uniform vec3 uDeep, uCrest, uGlint;
+      uniform float uFog;
       varying vec3 vWorld; varying float vH;
       void main() {
         vec2 p = vWorld.xz;
@@ -191,21 +194,23 @@ export function createHeroScene(canvas, { still = false } = {}) {
         float s = max(dot(R, uMoonDir), 0.0);
         col += uGlint * (pow(s, 1400.0) * 9.0 + pow(s, 160.0) * 0.5);
         col = mix(col, sky(normalize(vec3(-V.x, 0.0, -V.z))), smoothstep(40.0, 190.0, dist));
+        col = mix(col, uHorizon * 0.55, smoothstep(4.0, 55.0, dist) * uFog); // fog bank in Uncharted Waters
         gl_FragColor = vec4(col, 1.0);
         #include <tonemapping_fragment>
         #include <colorspace_fragment>
       }`,
   })));
-  scene.add(ocean);
+  root.add(ocean);
 
   // ---- Light
-  scene.add(new THREE.HemisphereLight('#36597a', '#07131D', 1.1));
+  const hemi = new THREE.HemisphereLight('#36597a', '#07131D', 1.1);
+  root.add(hemi);
   const moonLight = new THREE.DirectionalLight('#d9d2c0', 2.2);
   moonLight.position.copy(MOON).multiplyScalar(100);
-  scene.add(moonLight);
+  root.add(moonLight);
   const fill = new THREE.DirectionalLight('#5d7f9e', 0.7);
   fill.position.set(-6, 5, 12);
-  scene.add(fill);
+  root.add(fill);
 
   const glowTex = track(canvasTexture(128, 128, (g, w) => {
     const r = g.createRadialGradient(w / 2, w / 2, 0, w / 2, w / 2, w / 2);
@@ -219,8 +224,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
 
   // ---- Ship
   const { ship, lanterns, flag, flagBase } = buildShip(track, haloMat);
-  ship.rotation.order = 'YZX';
-  scene.add(ship);
+  ship.rotation.order = 'YZX'; // added to the scene by World.jsx, so it can take pointer events
 
   // ---- Islands on the horizon, one with a fire burning on it.
   const islandMat = track(new THREE.MeshStandardMaterial({ color: '#0a1b25', roughness: 1 }));
@@ -228,12 +232,12 @@ export function createHeroScene(canvas, { still = false } = {}) {
     const m = new THREE.Mesh(islandGeo(track, seed), islandMat);
     m.scale.set(...s);
     m.position.set(...p);
-    scene.add(m);
+    root.add(m);
   });
   const fire = new THREE.Sprite(track(haloMat.clone()));
   fire.position.set(-37, 5.5, -93);
   fire.scale.setScalar(5);
-  scene.add(fire);
+  root.add(fire);
 
   // ---- Clouds drifting across the moon.
   const cloudTex = track(canvasTexture(256, 128, (g) => {
@@ -252,7 +256,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
     c.position.set(-160 + i * 40 + Math.random() * 20, 30 + Math.random() * 45, -190 - Math.random() * 40);
     c.scale.set(70 + Math.random() * 40, 22 + Math.random() * 10, 1);
     c.userData.speed = 0.6 + Math.random() * 0.8;
-    scene.add(c);
+    root.add(c);
     return c;
   });
 
@@ -263,53 +267,32 @@ export function createHeroScene(canvas, { still = false } = {}) {
     g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
     const l = new THREE.Line(g, birdMat);
     l.userData = { off: i * 1.3, dx: (i % 3) * 2.2 + Math.random(), dy: Math.floor(i / 2) * 1.1 + Math.random() * 0.5 };
-    scene.add(l);
+    root.add(l);
     return l;
   });
 
-  // ---- State driven from outside
-  const mouse = { x: 0, y: 0, tx: 0, ty: 0 };
-  const state = { progress: 0, intro: still ? 1 : 0 };
-  const layout = { shipX: 4.6, shipZ: 0, camZ: 15, camY: 2.6 };
+  // ---- Per-frame update, called from React Three Fiber's frame loop (no loop of its own).
   const heading = Math.PI + 0.42;
   const fwd = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading));
   const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const lookAt = new THREE.Vector3();
+  const pal = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, new THREE.Color(v)]));
+  const night = pal(NIGHT), dawn = pal(DAWN);
+  const mixInto = (target, k, d) => target.copy(night[k]).lerp(dawn[k], d);
 
-  let running = false;
-  let raf = 0;
-  let t = 0;
-  let last = performance.now();
-
-  const resize = () => {
-    const { clientWidth: w, clientHeight: h } = canvas.parentElement;
-    renderer.setSize(w, h, false);
-    camera.aspect = w / h;
-    Object.assign(layout, w < 768
-      ? { shipX: 0.4, shipZ: -6, camZ: 17, camY: 2.2 }
-      : w < 1100 ? { shipX: 2.4, shipZ: -2, camZ: 16, camY: 2.5 } : { shipX: 4.6, shipZ: 0, camZ: 15, camY: 2.6 });
-    camera.updateProjectionMatrix();
-    if (!running) render();
-  };
-
-  const render = () => {
-    const now = performance.now();
-    t += Math.min((now - last) / 1000, 0.05); // clamp so resuming after a pause doesn't jump
-    last = now;
+  // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
+  // glow 0..1 brightens the lanterns (pointer hovering the ship).
+  function update(t, dt, camera, { shipAt, dawn: d = 0, fog = 0, glow = 0 }) {
     U.uTime.value = t;
-    mouse.x += (mouse.tx - mouse.x) * 0.04;
-    mouse.y += (mouse.ty - mouse.y) * 0.04;
-    const { progress: pr, intro } = state;
 
     // Ship rides the swell: height from its centre, pitch and roll from bow/stern and port/starboard samples.
-    const sx = layout.shipX, sz = layout.shipZ;
-    const at = (d, k) => swell(sx + d.x * k, sz + d.z * k, t);
+    const sx = shipAt.x, sz = shipAt.z;
+    const at = (v, k) => swell(sx + v.x * k, sz + v.z * k, t);
     ship.position.set(sx, swell(sx, sz, t) * 0.8 - 0.05, sz);
     ship.rotation.y = heading;
     ship.rotation.z = Math.atan2(at(fwd, 3) - at(fwd, -3), 6) * 0.8;
     ship.rotation.x = -Math.atan2(at(side, 0.9) - at(side, -0.9), 1.8) * 0.7;
 
-    lanterns.forEach((l, i) => { l.intensity = l.userData.base * (0.82 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 6.3 + i)); });
+    lanterns.forEach((l, i) => { l.intensity = l.userData.base * (1 + glow * 1.6) * (0.82 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 6.3 + i)); });
     fire.material.opacity = 0.55 + 0.25 * Math.sin(t * 9) * Math.sin(t * 4.1);
 
     const fp = flag.geometry.attributes.position;
@@ -321,7 +304,7 @@ export function createHeroScene(canvas, { still = false } = {}) {
     flag.geometry.computeVertexNormals();
 
     clouds.forEach((c) => {
-      c.position.x += c.userData.speed * 0.02;
+      c.position.x += c.userData.speed * dt;
       if (c.position.x > 200) c.position.x = -200;
     });
     birds.forEach((b) => {
@@ -333,38 +316,35 @@ export function createHeroScene(canvas, { still = false } = {}) {
       b.geometry.attributes.position.needsUpdate = true;
     });
 
-    // Camera: dolly in on intro, rise as the visitor scrolls away, drift with the pointer.
-    const out = 1 - intro;
-    camera.position.set(mouse.x * 0.8, layout.camY + out * 3 + pr * 4 + mouse.y * 0.35, layout.camZ + out * 7);
-    lookAt.set(layout.shipX * 0.35, 2.1 - pr * 1.2, -4);
-    camera.lookAt(lookAt);
+    // Night to dawn: sky, water and lights warm up, stars fade, the moon gives way to a sun on the horizon.
+    ['zenith', 'horizon', 'moonGlow', 'moon', 'deep'].forEach((k) => mixInto(U[`u${k[0].toUpperCase()}${k.slice(1)}`].value, k, d));
+    mixInto(hemi.color, 'hemi', d);
+    mixInto(moonLight.color, 'key', d);
+    clouds.forEach((c) => mixInto(c.material.color, 'cloud', d));
+    U.uMoonDir.value.copy(MOON).lerp(SUN, d).normalize();
+    moonLight.position.copy(U.uMoonDir.value).multiplyScalar(100);
+    U.uStars.value = 1 - d;
+    U.uFog.value = fog;
+    scene.fog.color.copy(U.uHorizon.value);
+    scene.fog.near = 30 - fog * 26;
+    scene.fog.far = 170 - fog * 115;
+
     sky.position.copy(camera.position);
-    renderer.toneMappingExposure = (0.05 + intro * 1.55) * (1 - pr * 0.45);
-
-    renderer.render(scene, camera);
-  };
-
-  resize();
-  window.addEventListener('resize', resize);
-
-  const loop = () => { render(); raf = requestAnimationFrame(loop); };
+  }
 
   return {
-    state,
-    setPointer(nx, ny) { mouse.tx = nx; mouse.ty = ny; },
-    play() { if (still || running) return; running = true; last = performance.now(); loop(); },
-    pause() { running = false; cancelAnimationFrame(raf); },
-    renderOnce: render,
+    ship,
+    glowTex,
+    update,
     dispose() {
-      cancelAnimationFrame(raf);
-      window.removeEventListener('resize', resize);
-      disposables.forEach((d) => d.dispose());
-      renderer.dispose();
+      scene.remove(root);
+      scene.fog = null;
+      disposables.forEach((x) => x.dispose());
     },
   };
 }
 
-function islandGeo(track, seed) {
+export function islandGeo(track, seed) {
   let g = new THREE.IcosahedronGeometry(1, 5);
   g.deleteAttribute('normal');
   g.deleteAttribute('uv');

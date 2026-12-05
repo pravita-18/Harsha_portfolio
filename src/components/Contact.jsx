@@ -30,6 +30,13 @@ export default function Contact() {
         </ul>
       </div>
 
+      {/* Epilogue: the scroll room where night turns to dawn in the 3D world behind. */}
+      <div className="finale wrap">
+        <p className="finale__kicker" data-reveal>Final destination reached</p>
+        <p className="finale__line" data-split>The map ends here. The voyage doesn't.</p>
+        <p className="finale__motto" data-reveal>{profile.mottos[0]}</p>
+      </div>
+
       <footer className="footer wrap">
         <span>© {new Date().getFullYear()} {profile.name}</span>
         <span className="footer__motto">{profile.mottos[1]}</span>

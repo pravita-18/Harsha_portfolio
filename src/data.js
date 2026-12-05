@@ -60,6 +60,17 @@ export const journey = [
   },
 ];
 
+// Skills, shown as items collected on the voyage; `from` is where each was picked up.
+// TODO: seeded from the tech and experience already on this site; replace with your real skills.
+export const skills = [
+  { name: 'React', from: 'Projects' },
+  { name: 'Node.js', from: 'Projects' },
+  { name: 'Python', from: 'Projects' },
+  { name: 'TypeScript', from: 'Projects' },
+  { name: 'Web security', from: 'CTF competitions' },
+  { name: 'Rapid prototyping', from: 'Hackathons' },
+];
+
 // Add a project by copying one object. Empty strings / arrays hide that field.
 export const projects = [
   {
