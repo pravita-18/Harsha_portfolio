@@ -1,3 +1,4 @@
+import { IslandTitle } from '../world.jsx';
 import { links, profile } from '../data.js';
 
 export default function Contact() {
@@ -10,7 +11,7 @@ export default function Contact() {
   return (
     <section id="contact" className="section contact">
       <div className="wrap">
-        <p className="eyebrow" data-reveal>07 / Contact</p>
+        <IslandTitle id="contact" />
         <h2 className="contact__big" data-split>Got something worth exploring?</h2>
         <p className="lead muted" data-reveal>
           An internship, a hackathon team, a collaboration or just an interesting idea. Reach out

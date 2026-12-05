@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { profile } from '../data.js';
-import { gsap, reducedMotion, scrollToTarget } from '../motion.js';
+import { gsap, reducedMotion, scrollToTarget, voyageTo } from '../motion.js';
+import { sound } from '../sound.js';
 
 const hasWebGL = () => {
   try {
@@ -24,9 +25,10 @@ export default function Hero() {
     const ctx = gsap.context(() => {
       if (still) return;
       const tl = gsap.timeline({ defaults: { ease: 'power4.out' } });
-      tl.from('.hero__name .ch', { yPercent: 120, rotate: 6, duration: 1.2, stagger: 0.06 }, 0.2)
-        .from('.hero__line', { yPercent: 100, duration: 1, stagger: 0.12 }, 0.6)
-        .from('.hero__meta > *, .hero__cta > *', { y: 20, autoAlpha: 0, duration: 0.8, stagger: 0.06 }, 0.9);
+      tl.from('.hero__kicker', { autoAlpha: 0, letterSpacing: '0.9em', duration: 2, ease: 'power3.out' }, 0.4)
+        .from('.hero__name .ch', { yPercent: 120, rotate: 6, duration: 1.4, stagger: 0.07 }, 0.9)
+        .from('.hero__line', { yPercent: 100, duration: 1.1, stagger: 0.14 }, 1.4)
+        .from('.hero__meta > *, .hero__cta > *', { y: 20, autoAlpha: 0, duration: 0.9, stagger: 0.07 }, 1.7);
 
       // Content drifts up and fades as the hero scrolls away.
       gsap.to('.hero__content', {
@@ -80,6 +82,7 @@ export default function Hero() {
   }, []);
 
   const go = (id) => (e) => { e.preventDefault(); scrollToTarget(id); };
+  const begin = (e) => { e.preventDefault(); sound.whoosh(); voyageTo('#about'); };
 
   return (
     <section id="home" className="hero" ref={root}>
@@ -87,8 +90,10 @@ export default function Hero() {
         {fallback ? <div className="hero__fallback" /> : <canvas ref={canvas} className="hero__canvas" />}
       </div>
       <div className="hero__grain" aria-hidden="true" />
+      <div className="hero__bars" aria-hidden="true"><i /><i /></div>
 
       <div className="hero__content wrap">
+        <p className="hero__kicker">The Journey of an Explorer</p>
         <p className="hero__meta eyebrow">
           <span>{profile.name}</span>
           <span className="dot" />
@@ -108,8 +113,11 @@ export default function Hero() {
         </p>
 
         <div className="hero__cta">
-          <a href="#about" className="btn btn--primary" onClick={go('#about')}>About me</a>
-          <a href="#projects" className="btn" onClick={go('#projects')}>Projects</a>
+          <a href="#about" className="btn btn--primary btn--begin" onClick={begin}>
+            <span>Begin the adventure</span>
+          </a>
+          <a href="#about" className="btn btn--ghost" onClick={go('#about')}>About me</a>
+          <a href="#projects" className="btn btn--ghost" onClick={go('#projects')}>Projects</a>
           <a href="#contact" className="btn btn--ghost" onClick={go('#contact')}>Contact →</a>
         </div>
       </div>

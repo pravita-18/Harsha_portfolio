@@ -1,9 +1,65 @@
+import { IslandTitle } from '../world.jsx';
 import { useEffect, useRef, useState } from 'react';
 import { projects } from '../data.js';
-import { gsap, stopScroll } from '../motion.js';
+import { gsap, stopScroll, reducedMotion } from '../motion.js';
+import { sound } from '../sound.js';
+
+// Gradients shared by every chest (referenced by id from each card's SVG).
+function ChestDefs() {
+  return (
+    <svg width="0" height="0" style={{ position: 'absolute' }} aria-hidden="true">
+      <defs>
+        <linearGradient id="chest-wood" x1="0" y1="0" x2="0" y2="1">
+          <stop offset="0" stopColor="#6e4626" /><stop offset="1" stopColor="#331e0f" />
+        </linearGradient>
+        <linearGradient id="chest-gold" x1="0" y1="0" x2="1" y2="1">
+          <stop offset="0" stopColor="#f6d68a" /><stop offset=".5" stopColor="#D6A84F" /><stop offset="1" stopColor="#8a6224" />
+        </linearGradient>
+        <radialGradient id="chest-glow">
+          <stop offset="0" stopColor="#F4B942" stopOpacity=".9" /><stop offset="1" stopColor="#F4B942" stopOpacity="0" />
+        </radialGradient>
+      </defs>
+    </svg>
+  );
+}
+
+function Chest() {
+  return (
+    <svg className="chest" viewBox="0 0 200 140" aria-hidden="true">
+      <ellipse className="chest__glow" cx="100" cy="58" rx="95" ry="52" fill="url(#chest-glow)" />
+      <ellipse cx="100" cy="132" rx="84" ry="6" fill="#000" opacity=".45" />
+      <rect x="30" y="62" width="140" height="66" rx="4" fill="url(#chest-wood)" />
+      <path className="chest__heap" d="M36 64Q100 34 164 64Z" fill="url(#chest-gold)" />
+      <rect x="52" y="62" width="10" height="66" fill="url(#chest-gold)" />
+      <rect x="138" y="62" width="10" height="66" fill="url(#chest-gold)" />
+      <rect x="30" y="118" width="140" height="6" fill="url(#chest-gold)" />
+      <rect x="91" y="66" width="18" height="22" rx="3" fill="url(#chest-gold)" />
+      <circle cx="100" cy="75" r="3" fill="#2a1a0c" />
+      <g className="chest__coins" fill="url(#chest-gold)">
+        <circle cx="80" cy="58" r="4.5" /><circle cx="100" cy="54" r="4.5" /><circle cx="119" cy="59" r="4.5" />
+        <circle cx="91" cy="48" r="3.5" /><circle cx="111" cy="46" r="3.5" />
+      </g>
+      <g className="chest__lid">
+        <path d="M30 63V41Q100 2 170 41V63Z" fill="url(#chest-wood)" />
+        <path d="M52 63V29l10-3.6V63ZM138 63V25.4l10 3.6V63Z" fill="url(#chest-gold)" />
+        <rect x="28" y="58" width="144" height="6" rx="2" fill="url(#chest-gold)" />
+        <path d="M92 64h16v-9H92Z" fill="url(#chest-gold)" />
+      </g>
+    </svg>
+  );
+}
 
 function Card({ p, i, onOpen }) {
   const ref = useRef(null);
+  const [opened, setOpened] = useState(false);
+
+  // First click opens the chest, then the story; afterwards the chest stays open.
+  const open = () => {
+    if (opened || reducedMotion()) { setOpened(true); onOpen(i); return; }
+    setOpened(true);
+    sound.chest();
+    setTimeout(() => onOpen(i), 750);
+  };
 
   // Subtle 3D tilt toward the pointer.
   const move = (e) => {
@@ -21,12 +77,13 @@ function Card({ p, i, onOpen }) {
   };
 
   return (
-    <article className="pcard" ref={ref} onPointerMove={move} onPointerLeave={leave}>
-      <button className="pcard__hit" onClick={() => onOpen(i)} aria-haspopup="dialog">
+    <article className={`pcard ${opened ? 'is-open' : ''}`} ref={ref} onPointerMove={move} onPointerLeave={leave}>
+      <button className="pcard__hit" onClick={open} aria-haspopup="dialog">
         <span className="sr-only">Open details for {p.name}</span>
       </button>
       <div className="pcard__media" aria-hidden="true">
-        {p.screenshots[0] ? <img src={p.screenshots[0]} alt="" loading="lazy" /> : <span>{String(i + 1).padStart(2, '0')}</span>}
+        {p.screenshots[0] ? <img src={p.screenshots[0]} alt="" loading="lazy" /> : <Chest />}
+        <span className="pcard__num">{String(i + 1).padStart(2, '0')}</span>
       </div>
       <div className="pcard__body">
         <h3>{p.name}</h3>
@@ -125,8 +182,9 @@ export default function Projects() {
 
   return (
     <section id="projects" className="section projects" ref={root}>
+      <ChestDefs />
       <div className="projects__head wrap">
-        <p className="eyebrow">03 / Projects</p>
+        <IslandTitle id="projects" reveal={false} />
         <h2 className="h2">Things I've built<br />and broken.</h2>
         <p className="muted">Click a card for the full story.</p>
       </div>

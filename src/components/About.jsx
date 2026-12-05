@@ -1,3 +1,4 @@
+import { IslandTitle } from '../world.jsx';
 import { profile } from '../data.js';
 
 const mindset = [
@@ -11,7 +12,7 @@ export default function About() {
   return (
     <section id="about" className="section about">
       <div className="wrap">
-        <p className="eyebrow" data-reveal>01 / About me</p>
+        <IslandTitle id="about" />
 
         <div className="about__grid">
           <figure className="portrait" data-reveal>

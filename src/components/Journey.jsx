@@ -1,10 +1,11 @@
+import { IslandTitle } from '../world.jsx';
 import { journey, stats } from '../data.js';
 
 export default function Journey() {
   return (
     <section id="journey" className="section journey">
       <div className="wrap">
-        <p className="eyebrow" data-reveal>02 / Experience & journey</p>
+        <IslandTitle id="journey" />
         <h2 className="h2" data-split>Learning by showing up, again and again.</h2>
 
         <dl className="stats" data-stagger>

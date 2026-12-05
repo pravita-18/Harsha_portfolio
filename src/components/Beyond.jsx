@@ -1,3 +1,4 @@
+import { IslandTitle } from '../world.jsx';
 import { interests } from '../data.js';
 
 export default function Beyond() {
@@ -10,7 +11,7 @@ export default function Beyond() {
       </div>
 
       <div className="wrap">
-        <p className="eyebrow" data-reveal>05 / Beyond technology</p>
+        <IslandTitle id="beyond" />
         <h2 className="h2" data-split>The person behind the profile.</h2>
 
         <ul className="interests" data-stagger>

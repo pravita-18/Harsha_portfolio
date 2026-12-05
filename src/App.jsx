@@ -10,6 +10,7 @@ import Goals from './components/Goals.jsx';
 import Beyond from './components/Beyond.jsx';
 import Opportunities from './components/Opportunities.jsx';
 import Contact from './components/Contact.jsx';
+import { ShipIcon } from './world.jsx';
 
 export default function App() {
   const mainRef = useRef(null);
@@ -27,6 +28,7 @@ export default function App() {
       <a className="skip" href="#about">Skip to content</a>
       <Cursor />
       <Nav />
+      <div className="voyage-wipe" aria-hidden="true"><ShipIcon className="voyage-wipe__ship" /></div>
       <main ref={mainRef}>
         <Hero />
         <About />

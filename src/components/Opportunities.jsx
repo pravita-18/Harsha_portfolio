@@ -1,3 +1,4 @@
+import { IslandTitle } from '../world.jsx';
 import { opportunities } from '../data.js';
 
 export default function Opportunities() {
@@ -5,7 +6,7 @@ export default function Opportunities() {
     <section id="opportunities" className="section opps">
       <div className="wrap opps__grid">
         <div>
-          <p className="eyebrow" data-reveal>06 / Open to</p>
+          <IslandTitle id="opportunities" />
           <h2 className="h2" data-split>Real problems over safe ones.</h2>
           <p className="muted" data-reveal>
             I learn fastest when the stakes are real. If it's hands-on, a bit uncomfortable and teaches

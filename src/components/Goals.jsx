@@ -1,3 +1,4 @@
+import { IslandTitle } from '../world.jsx';
 const aspirations = [
   'Become independent',
   'Become capable',
@@ -10,7 +11,7 @@ export default function Goals() {
   return (
     <section id="goals" className="section goals">
       <div className="wrap">
-        <p className="eyebrow" data-reveal>04 / Career & goals</p>
+        <IslandTitle id="goals" />
         <h2 className="h2" data-split>No fixed map. Just a direction.</h2>
         <p className="lead muted" data-reveal>
           I want to explore the technology industry properly: get my hands dirty, see how real teams
