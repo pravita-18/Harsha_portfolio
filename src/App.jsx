@@ -1,5 +1,6 @@
 import { Component, lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react';
-import { startSmoothScroll, initScrollAnimations, reducedMotion, ScrollTrigger } from './motion.js';
+import { startSmoothScroll, initScrollAnimations, reducedMotion, ScrollTrigger, stopScroll } from './motion.js';
+import { sound } from './sound.js';
 import Nav from './components/Nav.jsx';
 import Cursor from './components/Cursor.jsx';
 import Hero from './components/Hero.jsx';
@@ -10,6 +11,7 @@ import Goals from './components/Goals.jsx';
 import Beyond from './components/Beyond.jsx';
 import Opportunities from './components/Opportunities.jsx';
 import Contact from './components/Contact.jsx';
+import Secrets from './components/Secrets.jsx';
 import { ShipIcon } from './world.jsx';
 
 // Three.js + React Three Fiber load in their own chunk, after the page itself.
@@ -34,6 +36,21 @@ export default function App() {
   }, [onReady]);
   useEffect(() => { if (ready) document.documentElement.classList.add('world-ready'); }, [ready]);
 
+  // The gate: a dark threshold the visitor has to choose to cross. Shown once per tab session.
+  const [entered, setEntered] = useState(() => sessionStorage.getItem('entered') === '1');
+  const [gateGone, setGateGone] = useState(entered);
+  useEffect(() => {
+    document.documentElement.classList.toggle('is-gated', !entered);
+    if (entered) document.documentElement.classList.add('is-entered');
+    stopScroll(!entered);
+  }, [entered]);
+  const enter = () => {
+    sound.whoosh();
+    sessionStorage.setItem('entered', '1');
+    setEntered(true); // the world starts rising now, behind the gate as it dissolves
+    setTimeout(() => setGateGone(true), reducedMotion() ? 0 : 1600);
+  };
+
   useEffect(() => {
     const stopScroll = startSmoothScroll();
     const stopAnims = reducedMotion() ? () => {} : initScrollAnimations(mainRef.current);
@@ -45,22 +62,25 @@ export default function App() {
   return (
     <>
       <a className="skip" href="#about">Skip to content</a>
-      <div className="loader" aria-hidden={ready} role="status">
-        <svg className="loader__compass" viewBox="0 0 64 64" aria-hidden="true">
-          <circle cx="32" cy="32" r="29" fill="none" stroke="currentColor" strokeWidth="1" />
-          <circle cx="32" cy="32" r="22" fill="none" stroke="currentColor" strokeWidth=".5" strokeDasharray="1 3" />
-          <path className="loader__needle" d="M32 8 37 32 32 56 27 32Z" fill="currentColor" />
-        </svg>
-        <p>Charting the course…</p>
-      </div>
+      {!gateGone && (
+        <div className={`gate ${entered ? 'is-leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="gate-line">
+          <p id="gate-line" className="gate__line">Somewhere past the last lighthouse, a map was left unfinished.</p>
+          {ready ? (
+            <button className="gate__enter" onClick={enter} autoFocus>Enter</button>
+          ) : (
+            <p className="gate__wait" role="status">The fog is still lifting…</p>
+          )}
+        </div>
+      )}
       <WorldBoundary onFail={onReady}>
-        <Suspense fallback={null}><World onReady={onReady} /></Suspense>
+        <Suspense fallback={null}><World onReady={onReady} entered={entered} /></Suspense>
       </WorldBoundary>
+      <Secrets />
       <Cursor />
       <Nav />
       <div className="voyage-wipe" aria-hidden="true"><ShipIcon className="voyage-wipe__ship" /></div>
       <main ref={mainRef}>
-        <Hero ready={ready} />
+        <Hero ready={ready && entered} />
         <About />
         <Journey />
         <Projects />

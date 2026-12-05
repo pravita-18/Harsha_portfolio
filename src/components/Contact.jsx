@@ -35,6 +35,7 @@ export default function Contact() {
         <p className="finale__kicker" data-reveal>Final destination reached</p>
         <p className="finale__line" data-split>The map ends here. The voyage doesn't.</p>
         <p className="finale__motto" data-reveal>{profile.mottos[0]}</p>
+        <p className="finale__hint" data-reveal>Three secrets hide somewhere on this voyage.</p>
       </div>
 
       <footer className="footer wrap">

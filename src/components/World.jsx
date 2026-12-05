@@ -25,14 +25,14 @@ const LANTERNS = [-14, 0, -18];
 // pan = slide the ship toward the right of the frame so text on the left stays readable,
 // exp = exposure, fog = fog bank, dawn = night-to-sunrise.
 const SHOTS = {
-  home: { az: -17, d: 15.7, h: 2.6, at: [0, 2.1, -4], pan: 2.9, exp: 1.6 },
-  about: { az: 38, d: 19, h: 7.5, at: [0, 5.5, 0], pan: -5, exp: 1.25 },
-  journey: { az: 55, d: 21, h: 4.5, at: [-18, 4, -22], pan: 0, exp: 1.3 },
-  projects: { az: -35, d: 17, h: 6, at: [12, -2.5, -16], pan: 0, exp: 1.3 }, // look low so the island clears the cards
-  goals: { az: 8, d: 11, h: 1.3, at: [6, 7, -40], pan: 0, exp: 1.35 },
-  beyond: { az: 15, d: 13, h: 2.2, at: [-10, 7, -16], pan: 0, exp: 1.2 },
-  opportunities: { az: -70, d: 18, h: 1.1, at: [0, 2.2, 0], pan: 5, exp: 1.0, fog: 1 },
-  contact: { az: -8, d: 30, h: 11, at: [-1, 2.5, -30], pan: 0, exp: 1.45, dawn: 1 },
+  home: { az: -17, d: 17.5, h: 3.2, at: [0, 4.3, -4], pan: 2.9, exp: 1.15 },
+  about: { az: 38, d: 22, h: 8.5, at: [0, 6.8, 0], pan: -5, exp: 0.95 },
+  journey: { az: 55, d: 24, h: 5, at: [-18, 4, -22], pan: 0, exp: 0.99 },
+  projects: { az: -35, d: 20, h: 7, at: [12, -2.5, -16], pan: 0, exp: 0.99 }, // look low so the island clears the cards
+  goals: { az: 8, d: 13, h: 1.8, at: [6, 7, -40], pan: 0, exp: 1.03 },
+  beyond: { az: 15, d: 15, h: 2.6, at: [-10, 7, -16], pan: 0, exp: 0.91 },
+  opportunities: { az: -70, d: 21, h: 1.4, at: [0, 3, 0], pan: 5, exp: 0.76, fog: 1 },
+  contact: { az: -8, d: 33, h: 12, at: [-1, 2.5, -30], pan: 0, exp: 1.1, dawn: 1 },
 };
 const shots = islands.map((i) => ({ fog: 0, dawn: 0, ...SHOTS[i.id] }));
 
@@ -57,7 +57,7 @@ const voyage = { stage: 0, intro: 0, glow: 0, hover: false, hoverChest: false };
 const near = (i, spread = 1.1) => clamp01(1 - Math.abs(voyage.stage - i) / spread);
 const stageOf = (id) => islands.findIndex((i) => i.id === id);
 
-function Voyage({ still, small, onReady, scrim }) {
+function Voyage({ still, small, onReady, scrim, entered }) {
   const { scene, gl, size, invalidate } = useThree();
   const world = useMemo(() => createWorld(scene, { small, pixelRatio: gl.getPixelRatio() }), [scene, gl, small]);
   useEffect(() => () => world.dispose(), [world]);
@@ -76,6 +76,22 @@ function Voyage({ still, small, onReady, scrim }) {
     return () => window.removeEventListener('scroll', invalidate);
   }, [still, invalidate]);
 
+  // The sea rises out of darkness only once the visitor crosses the gate.
+  useEffect(() => {
+    if (!entered) return undefined;
+    if (still) { voyage.intro = 1; invalidate(); return undefined; }
+    const tw = gsap.to(voyage, { intro: 1, duration: 3.4, ease: 'power2.inOut', delay: 0.2 });
+    return () => tw.kill();
+  }, [entered, still, invalidate]);
+
+  // Any secret found makes the ship's lanterns flare; the glow then settles back by itself.
+  useEffect(() => {
+    const flare = () => { voyage.glow = 3; invalidate(); };
+    window.addEventListener('secret', flare);
+    return () => window.removeEventListener('secret', flare);
+  }, [invalidate]);
+  const bell = useRef(0);
+
   const wide = size.width >= 1100, mid = size.width >= 768;
   const ship = wide ? { x: 4.6, z: 0 } : mid ? { x: 2.4, z: -2 } : { x: 0.4, z: -6 };
   const panK = wide ? 1 : mid ? 0.6 : 0;
@@ -88,8 +104,6 @@ function Voyage({ still, small, onReady, scrim }) {
     if (!fired.current) {
       fired.current = true;
       queueMicrotask(onReady);
-      if (still) voyage.intro = 1;
-      else gsap.to(voyage, { intro: 1, duration: 2.6, ease: 'expo.out', delay: 0.15 });
     }
 
     // Camera follows the scroll, damped; a big jump (map travel behind the fog wipe) cuts instead.
@@ -140,6 +154,10 @@ function Voyage({ still, small, onReady, scrim }) {
         object={world.ship}
         onPointerOver={() => { voyage.hover = true; }}
         onPointerOut={() => { voyage.hover = false; }}
+        // Secret: knock three times and the ship's bell rings.
+        onClick={() => {
+          if (++bell.current === 3) window.dispatchEvent(new CustomEvent('secret', { detail: 'bell' }));
+        }}
       />
       <group position={[ship.x, 0, ship.z]}>
         <Lighthouse position={LIGHTHOUSE} glowTex={world.glowTex} still={still} />
@@ -321,13 +339,26 @@ function SkyLanterns({ position, glowTex, still }) {
   );
 }
 
-export default function World({ onReady }) {
+export default function World({ onReady, entered }) {
   const scrim = useRef(null);
+  const lantern = useRef(null);
   const webgl = useMemo(hasWebGL, []);
   const still = reducedMotion();
   const small = window.innerWidth < 768;
 
   useEffect(() => { if (!webgl) onReady(); }, [webgl, onReady]);
+
+  // The visitor's lantern: a pool of light that follows the pointer through the darkness.
+  useEffect(() => {
+    if (!window.matchMedia('(pointer: fine)').matches) return undefined;
+    const el = lantern.current;
+    const move = (e) => {
+      el.style.setProperty('--mx', `${e.clientX}px`);
+      el.style.setProperty('--my', `${e.clientY}px`);
+    };
+    window.addEventListener('pointermove', move, { passive: true });
+    return () => window.removeEventListener('pointermove', move);
+  }, []);
 
   return (
     <div className="world" aria-hidden="true">
@@ -341,12 +372,13 @@ export default function World({ onReady }) {
           eventSource={document.getElementById('root')}
           eventPrefix="client"
         >
-          <Voyage still={still} small={small} onReady={onReady} scrim={scrim} />
+          <Voyage still={still} small={small} onReady={onReady} scrim={scrim} entered={entered} />
         </Canvas>
       ) : (
         <div className="world__fallback" />
       )}
       <div className="world__scrim" ref={scrim} />
+      <div className="world__lantern" ref={lantern} />
     </div>
   );
 }

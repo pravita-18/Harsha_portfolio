@@ -79,6 +79,14 @@ export function splitWords(el) {
 // Generic scroll animations wired by data attributes, so sections stay markup-only.
 export function initScrollAnimations(root) {
   const ctx = gsap.context(() => {
+    // Every island is hidden in fog until you first sail into it.
+    gsap.utils.toArray('.section > .wrap').forEach((el) => {
+      gsap.from(el, {
+        filter: 'blur(14px) brightness(0.25)', duration: 1.8, ease: 'power2.out', clearProps: 'filter',
+        scrollTrigger: { trigger: el, start: 'top 78%', once: true },
+      });
+    });
+
     gsap.utils.toArray('[data-reveal]').forEach((el) => {
       gsap.from(el, {
         y: 48, autoAlpha: 0, duration: 1, ease: 'power3.out',
