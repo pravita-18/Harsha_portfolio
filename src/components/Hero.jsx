@@ -35,7 +35,7 @@ export default function Hero({ ready }) {
   }, [ready]);
 
   const go = (id) => (e) => { e.preventDefault(); scrollToTarget(id); };
-  const begin = (e) => { e.preventDefault(); sound.whoosh(); voyageTo('#about'); };
+  const begin = (e) => { e.preventDefault(); sound.whoosh(); voyageTo('#landfall'); };
 
   return (
     <section id="home" className="hero" ref={root}>

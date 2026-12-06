@@ -4,6 +4,7 @@ import { sound } from './sound.js';
 import Nav from './components/Nav.jsx';
 import Cursor from './components/Cursor.jsx';
 import Hero from './components/Hero.jsx';
+import Landfall from './components/Landfall.jsx';
 import About from './components/About.jsx';
 import Journey from './components/Journey.jsx';
 import Projects from './components/Projects.jsx';
@@ -87,6 +88,7 @@ export default function App() {
       <div className="voyage-wipe" aria-hidden="true"><ShipIcon className="voyage-wipe__ship" /></div>
       <main ref={mainRef}>
         <Hero ready={ready && entered} />
+        <Landfall />
         <About />
         <Journey />
         <Projects />

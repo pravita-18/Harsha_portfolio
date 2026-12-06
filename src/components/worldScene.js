@@ -71,7 +71,7 @@ export const WEATHER = {
   // A South Pacific day: deep blue sky, white cumulus, turquoise sea, a high sun; no dead trees (dead: 0).
   tropical: {
     ...NIGHT, zenith: '#2f86d6', horizon: '#bfe8f0', moonGlow: '#fff4cc', moon: '#fffbea', deep: '#0b7385', hemi: '#bfe6f0', key: '#fff2d8', cloud: '#ffffff', glint: '#fff8e0', mist: '#e6f6f8',
-    dir: [-0.15, 0.55, -1], discCos: 0.9986, stars: 0, fogNear: 70, fogFar: 300, mistA: 0.08, clouds: 0.3, deck: 1, sea: 0.85, keyI: 4.4, hemiI: 3.2, night: 0, dead: 0, land: '#3f7a45', stack: '#5a5045', // green islands, brown basalt
+    dir: [-0.15, 0.55, -1], discCos: 0.9986, stars: 0, fogNear: 70, fogFar: 300, mistA: 0.08, clouds: 0.3, deck: 1, sea: 0.85, keyI: 4.4, hemiI: 3.2, night: 0, dead: 0, land: '#cdb789', stack: '#5a5045', // sandy islands, brown basalt
   },
   // The forgotten world: void-black sky, mist on a deep-ocean sea, light hidden low behind the clouds.
   forgotten: {
@@ -101,6 +101,13 @@ export const WEATHER = {
 };
 // The clearing a night sky turns into at the final destination: the clouds part and the moon blazes.
 const DAWN = { zenith: '#04102a', horizon: '#0f3a44', moonGlow: '#a3ecf3', moon: '#f2fcff', deep: '#03181c', hemi: '#2a6470', key: '#d6f4ff', cloud: '#14212c' };
+
+// The Forgotten Isle: whatever the weather, the island stage turns to a still, moonlit night; dark navy sky,
+// charcoal sea, the moon hanging over the island ahead of the bow. Only the keys listed here are blended.
+const MYSTIC = {
+  zenith: '#02050c', horizon: '#0e1d27', moonGlow: '#7f9cad', moon: '#e2ebee', deep: '#030d14', hemi: '#1d3a46', key: '#a9c2d2', cloud: '#0a131a', glint: '#a9bfc8', mist: '#25363e',
+  dir: [0.1, 0.45, 0.9], disc: 1, discCos: 0.9965, stars: 0.75, fogNear: 50, fogFar: 380, mistA: 0.42, clouds: 0.7, deck: 0.25, keyI: 2.8, hemiI: 1.8, night: 1, dead: 1, land: '#0a161c', stack: '#04080a',
+};
 
 // Builds the sea, sky and ship into `scene` (owned by React Three Fiber). The caller drives the camera.
 // The way the ship faces when it is not sailing anywhere: bow toward the viewer's left.
@@ -535,14 +542,17 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   const targets = Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, live(v)]));
   const W = live(WEATHER.tropical); // the weather right now, easing toward the chosen one
   const dawn = live(DAWN);
+  const MY = live(MYSTIC);
+  const V = live(WEATHER.tropical); // W blended toward MYSTIC by the island stage
   const COLS = ['zenith', 'horizon', 'moonGlow', 'moon', 'deep', 'hemi', 'key', 'cloud'];
   const out = Object.fromEntries(COLS.map((k) => [k, new THREE.Color()]));
   let flash = 0;
 
   // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
+  // mystic 0..1 turns any weather to the Forgotten Isle's moonlit night,
   // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
   // over a few seconds (at once with snap). onLightning: called when lightning strikes.
-  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, glow = 0, weather = 'tropical', snap = false, onLightning }) {
+  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, mystic = 0, glow = 0, weather = 'tropical', snap = false, onLightning }) {
     U.uTime.value = t;
 
     const goal = targets[weather] || targets.tropical;
@@ -553,8 +563,14 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
       else if (v.isVector3) v.lerp(goal[key], k).normalize();
       else v.lerp(goal[key], k);
     }
-    const dd = d * W.night; // only a night sky clears to the blazing moon
-    COLS.forEach((c) => out[c].copy(W[c]).lerp(dawn[c], dd));
+    for (const key in W) {
+      const v = W[key], to = MY[key] ?? v;
+      if (typeof v === 'number') V[key] = v + (to - v) * mystic;
+      else if (v.isVector3) V[key].copy(v).lerp(to, mystic).normalize();
+      else V[key].copy(v).lerp(to, mystic);
+    }
+    const dd = d * V.night; // only a night sky clears to the blazing moon
+    COLS.forEach((c) => out[c].copy(V[c]).lerp(dawn[c], dd));
 
     // Ship rides the swell: height from its centre, pitch and roll from bow/stern and port/starboard samples.
     const sx = shipAt.x, sz = shipAt.z;
@@ -564,8 +580,8 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     // while staying where every camera shot expects it. Summed frame by frame, so turning doesn't jump it.
     if (!snap) U.uFlow.value.addScaledVector(flowStep.set(fwd.x, fwd.z), dt * SPEED);
     const fx = U.uFlow.value.x, fz = U.uFlow.value.y;
-    const at = (v, k) => swell(sx + v.x * k + fx, sz + v.z * k + fz, t, W.sea);
-    ship.position.set(sx, swell(sx + fx, sz + fz, t, W.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
+    const at = (v, k) => swell(sx + v.x * k + fx, sz + v.z * k + fz, t, V.sea);
+    ship.position.set(sx, swell(sx + fx, sz + fz, t, V.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
     U.uShip.value.set(sx, sz, heading);
     sails.forEach((m, i) => { m.scale.z = 1 + 0.07 * Math.sin(t * 1.3 + i * 0.7) + 0.03 * Math.sin(t * 3.1 + i); });
     ship.rotation.y = heading;
@@ -588,13 +604,13 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
       c.userData.ang += c.userData.spin * dt;
       c.userData.part = d * 40; // the storm parts at the final destination
       placeCloud(c);
-      c.material.opacity = c.userData.base * (1 - 0.55 * dd) * W.clouds;
+      c.material.opacity = c.userData.base * (1 - 0.55 * dd) * V.clouds;
     });
     mist.forEach((m) => {
       m.position.x += m.userData.speed * dt;
       if (m.position.x > 100) m.position.x = -100;
     });
-    moonAt.copy(camera.position).addScaledVector(W.dir, 150); // the great wings wheel across the sun, tied to the camera like the sky
+    moonAt.copy(camera.position).addScaledVector(V.dir, 150); // the great wings wheel across the sun, tied to the camera like the sky
     birds.forEach((b, i) => {
       const u = b.userData;
       const arr = b.geometry.attributes.position.array;
@@ -620,9 +636,9 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     });
 
     // Lightning: a sudden flicker over sky and sea that dies away fast.
-    if (!snap && W.bolt > 0.01 && Math.random() < dt * W.bolt * 0.15) { flash = 1; onLightning?.(); }
+    if (!snap && V.bolt > 0.01 && Math.random() < dt * V.bolt * 0.15) { flash = 1; onLightning?.(); }
     flash = Math.max(0, flash - dt * 2.5);
-    U.uFlash.value = flash * (0.6 + 0.4 * Math.sin(t * 60)) * Math.min(1, W.bolt * 4);
+    U.uFlash.value = flash * (0.6 + 0.4 * Math.sin(t * 60)) * Math.min(1, V.bolt * 4);
 
     // Apply the weather (and, for a night sky, the clearing at the final destination).
     U.uZenith.value.copy(out.zenith);
@@ -630,39 +646,39 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     U.uMoonGlow.value.copy(out.moonGlow);
     U.uMoon.value.copy(out.moon);
     U.uDeep.value.copy(out.deep);
-    U.uGlint.value.copy(W.glint);
-    U.uMoonDir.value.copy(W.dir);
-    U.uDisc.value = Math.max(W.disc, dd);
-    U.uDiscCos.value = W.discCos;
-    U.uCrater.value = W.night;
-    U.uSea.value = W.sea;
-    U.uRain.value = W.rain;
+    U.uGlint.value.copy(V.glint);
+    U.uMoonDir.value.copy(V.dir);
+    U.uDisc.value = Math.max(V.disc, dd);
+    U.uDiscCos.value = V.discCos;
+    U.uCrater.value = V.night;
+    U.uSea.value = V.sea;
+    U.uRain.value = V.rain;
     hemi.color.copy(out.hemi);
-    hemi.intensity = W.hemiI + U.uFlash.value * 2.5;
+    hemi.intensity = V.hemiI + U.uFlash.value * 2.5;
     moonLight.color.copy(out.key);
-    moonLight.intensity = W.keyI;
-    moonLight.position.copy(W.dir).multiplyScalar(100);
+    moonLight.intensity = V.keyI;
+    moonLight.position.copy(V.dir).multiplyScalar(100);
     clouds.forEach((c) => c.material.color.copy(out.cloud));
     deck.forEach((c) => {
       c.userData.dir.applyAxisAngle(deckAxis, c.userData.drift * dt); // the deck drifts slowly round the sky
       c.position.copy(camera.position).addScaledVector(c.userData.dir, 190);
       c.material.color.copy(out.cloud);
-      c.material.opacity = c.userData.base * W.deck;
-      c.visible = W.deck > 0.01;
+      c.material.opacity = c.userData.base * V.deck;
+      c.visible = V.deck > 0.01;
     });
-    mistMat.color.copy(W.mist);
-    mistMat.opacity = W.mistA;
-    shadowMat.opacity = W.dead; // the dead, twisted trees belong to the dark weathers
-    shadowMat.visible = W.dead > 0.02;
-    islandMat.color.copy(W.land); // the scattered islands and sea stacks take the weather's colours
-    rockMat.color.copy(W.stack);
-    U.uStars.value = W.stars * (1 - 0.3 * d);
+    mistMat.color.copy(V.mist);
+    mistMat.opacity = V.mistA;
+    shadowMat.opacity = V.dead; // the dead, twisted trees belong to the dark weathers
+    shadowMat.visible = V.dead > 0.02;
+    islandMat.color.copy(V.land); // the scattered islands and sea stacks take the weather's colours
+    rockMat.color.copy(V.stack);
+    U.uStars.value = V.stars * (1 - 0.3 * d);
     U.uFog.value = fog;
     scene.fog.color.copy(U.uHorizon.value);
-    scene.fog.near = THREE.MathUtils.lerp(W.fogNear, 4, fog);
-    scene.fog.far = THREE.MathUtils.lerp(W.fogFar, 55, fog);
+    scene.fog.near = THREE.MathUtils.lerp(V.fogNear, 4, fog);
+    scene.fog.far = THREE.MathUtils.lerp(V.fogFar, 55, fog);
     rain.position.copy(camera.position);
-    rain.visible = W.rain > 0.01;
+    rain.visible = V.rain > 0.01;
 
     sky.position.copy(camera.position);
   }

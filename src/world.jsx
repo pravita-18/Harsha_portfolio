@@ -4,6 +4,7 @@ import { profile, journey, skills, stats, projects, goals, aspirations } from '.
 // stays in data.js and the section components.
 export const islands = [
   { id: 'home', name: 'The Open Sea', was: 'Home' },
+  { id: 'landfall', name: 'The Forgotten Isle', was: 'Landfall' },
   { id: 'about', name: 'Island of Origins', was: '01 / About me' },
   { id: 'journey', name: 'Island of Achievements', was: '02 / Experience & journey' },
   { id: 'projects', name: 'Island of Discoveries', was: '03 / Projects' },

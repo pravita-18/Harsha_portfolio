@@ -5,6 +5,7 @@ import { createWorld, C, WEATHER, HEADING } from './worldScene.js';
 import { islands, isles, exploreIsle } from '../world.jsx';
 import { gsap, reducedMotion } from '../motion.js';
 import { sound } from '../sound.js';
+import ForgottenIsle, { BOW, ISLE_FAR, ISLE_NEAR } from './ForgottenIsle.jsx';
 
 const hasWebGL = () => {
   try {
@@ -26,6 +27,7 @@ const LANTERNS = [-14, 0, -18];
 // exp = exposure, fog = fog bank, dawn = night-to-sunrise.
 const SHOTS = {
   home: { az: -17, d: 17.5, h: 1.7, at: [0, 5.2, -4], pan: 2.9, exp: 1.15 }, // low, looking up: the ship towers
+  landfall: { az: 120, d: 34, h: 13, at: [-50, 26, 22], pan: 8, exp: 1.3 }, // high behind the stern, clear of the nearby islands: the Forgotten Isle dead ahead
   about: { az: 38, d: 22, h: 8.5, at: [0, 6.8, 0], pan: -5, exp: 0.95 },
   journey: { az: 55, d: 24, h: 5, at: [-18, 4, -22], pan: 0, exp: 0.99 },
   projects: { az: -35, d: 20, h: 7, at: [12, -2.5, -16], pan: 0, exp: 0.99 }, // look low so the island clears the cards
@@ -93,6 +95,9 @@ export function planRoute(from, dest, home) {
   return { p0, p1, p2, dur: THREE.MathUtils.clamp(L / 9, 3.5, 9) };
 }
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
+// The Forgotten Isle draws nearer through its stage (approach), and the sky turns to moonlit night round it (mystic).
+const uApproach = { value: 0 };
+const mysticAt = (stage) => clamp01(1.4 - Math.abs(stage - stageOf('landfall')) * 1.6);
 const near = (i, spread = 1.1) => clamp01(1 - Math.abs(voyage.stage - i) / spread);
 const stageOf = (id) => islands.findIndex((i) => i.id === id);
 
@@ -100,7 +105,10 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   const { scene, gl, size, invalidate } = useThree();
   // The scattered archipelago keeps clear of the seven islands (placed around the wide-screen ship spot).
   const world = useMemo(() => createWorld(scene, {
-    small, pixelRatio: gl.getPixelRatio(), clear: isles.map((i) => [4.6 + i.at[0], i.at[1], i.r + 14]),
+    small, pixelRatio: gl.getPixelRatio(), clear: [
+      ...isles.map((i) => [4.6 + i.at[0], i.at[1], i.r + 14]),
+      ...[ISLE_NEAR, (ISLE_NEAR + ISLE_FAR) / 2, ISLE_FAR].map((d) => [4.6 + BOW.x * d, BOW.y * d, 80]), // the Forgotten Isle's approach
+    ],
   }), [scene, gl, small]);
   useEffect(() => () => world.dispose(), [world]);
 
@@ -264,12 +272,14 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     camLook.copy(lookAt);
 
     const dawn = lerp('dawn');
+    const mystic = mysticAt(voyage.stage);
+    uApproach.value = clamp01((voyage.stage - stageOf('landfall') + 1) / 1.6);
     gl.toneMappingExposure = lerp('exp') * (0.03 + 0.97 * clamp01(voyage.intro / 0.3)); // light comes up early, the camera keeps travelling
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
-    world.update(t.current, dt, cam, { shipAt: ship, dawn, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
+    world.update(t.current, dt, cam, { shipAt: ship, dawn, mystic, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
 
     // Darken behind section text; ease off at dawn so the ending stays bright.
-    const s = clamp01(voyage.stage * 1.6) * (1 - 0.45 * dawn);
+    const s = clamp01(voyage.stage * 1.6) * (1 - 0.45 * dawn) * (1 - 0.7 * mystic); // the island stage keeps the view clear
     const el = scrim.current;
     if (el && Math.abs(s - (el._s ?? -1)) > 0.005) {
       el._s = s;
@@ -367,6 +377,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
           <Lighthouse position={[0, 12, 0]} glowTex={world.glowTex} still={still} stage="goals" bare />
         </group>
         <Harbour position={AT.final} glowTex={world.glowTex} />
+        <ForgottenIsle glowTex={world.glowTex} life={uLife} approach={uApproach} small={small}>
+          {/* fireflies round the temple and over the lagoon */}
+          <Motes position={[-12, 23, 10]} spread={[15, 9, 15]} count={small ? 40 : 80} color="#c9a55a" size={3} />
+          <Motes position={[13, 0.5, 38]} spread={[9, 8, 8]} count={small ? 20 : 40} color="#9fc1b4" size={2.5} />
+        </ForgottenIsle>
         <SkyLanterns position={LANTERNS} glowTex={world.glowTex} still={still} />
       </group>
     </>
@@ -417,7 +432,7 @@ const frondTex = (() => {
 // Shared island materials, in the palette: weathered stone and wood, sand, dark tropical greens.
 const M = {
   // Greens carry a faint glow of their own: bioluminescent, so the islands stay alive in the dark.
-  grass: new THREE.MeshStandardMaterial({ color: '#4f7f35', roughness: 1 }),
+  grass: new THREE.MeshStandardMaterial({ color: '#d6c08e', roughness: 1 }),
   jungle: new THREE.MeshStandardMaterial({ color: '#2b5a2a', roughness: 1 }),
   frond: new THREE.MeshStandardMaterial({ map: frondTex, alphaTest: 0.5, roughness: 0.85, side: THREE.DoubleSide }),
   stone: new THREE.MeshStandardMaterial({ color: '#8d8977', roughness: 0.95 }),
@@ -429,7 +444,7 @@ const M = {
   lamp: new THREE.MeshBasicMaterial({ color: C.glow }),
 };
 const cliffRock = new THREE.MeshStandardMaterial({ color: '#5c5347', roughness: 1, flatShading: true }); // dark volcanic basalt
-const highRock = new THREE.MeshStandardMaterial({ color: '#3f7d3b', roughness: 1, flatShading: true }); // green volcanic slopes of the high islands
+const highRock = new THREE.MeshStandardMaterial({ color: '#c9b183', roughness: 1, flatShading: true }); // sandy slopes of the high islands
 const frondGeo = (() => {
   const g = new THREE.PlaneGeometry(1.5, 3.8, 1, 8).translate(0, 1.9, 0);
   const p = g.attributes.position;
@@ -476,7 +491,7 @@ const topY = (x, z, size) => landY(x, z, size) - 0.15; // set a little into the 
 // Natural colour from height and steepness: wet sand at the waterline, dry sand, grass, rainforest,
 // bare rock on steep ground. geo must have normals; lift: its height offset in the island; steep: how flat ground
 // must be to stay green (lower keeps steep slopes forested); peak: height where it turns to bare rock, if any.
-const COL = { wet: new THREE.Color('#a89670'), sand: new THREE.Color('#e2d2a4'), grass: new THREE.Color('#5c8a3a'), forest: new THREE.Color('#2e5a28'), rock: new THREE.Color('#6e6352') };
+const COL = { wet: new THREE.Color('#a89670'), sand: new THREE.Color('#e2d2a4'), grass: new THREE.Color('#d6c08e'), forest: new THREE.Color('#bfa572'), rock: new THREE.Color('#6e6352') };
 function paint(geo, lift = 0, steep = 0.82, peak = Infinity) {
   const p = geo.attributes.position, nrm = geo.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color();
   for (let i = 0; i < p.count; i++) {
