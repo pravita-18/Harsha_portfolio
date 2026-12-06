@@ -25,7 +25,9 @@ export default function Hero({ ready }) {
     const ctx = gsap.context(() => {
       gsap.timeline({ defaults: { ease: 'power4.out' } })
         .from('.hero__kicker', { autoAlpha: 0, letterSpacing: '0.9em', duration: 2, ease: 'power3.out' }, 0.4)
-        .from('.hero__name .ch', { yPercent: 120, rotate: 6, duration: 1.4, stagger: 0.07 }, 0.9)
+        // The name surfaces out of the fog: the whole word un-blurs while its letters appear in no particular order.
+        .from('.hero__name', { filter: 'blur(18px)', duration: 3, ease: 'power2.out', clearProps: 'filter' }, 0.9)
+        .from('.hero__name .ch', { autoAlpha: 0, yPercent: 35, duration: 2.2, stagger: { each: 0.14, from: 'random' }, ease: 'power3.out' }, 0.9)
         .from('.hero__line', { yPercent: 100, duration: 1.1, stagger: 0.14 }, 1.4)
         .from('.hero__meta > *, .hero__cta > *', { y: 20, autoAlpha: 0, duration: 0.9, stagger: 0.07 }, 1.7);
     }, root);
@@ -41,7 +43,7 @@ export default function Hero({ ready }) {
       <div className="hero__bars" aria-hidden="true"><i /><i /></div>
 
       <div className="hero__content wrap">
-        <p className="hero__kicker">The Journey of an Explorer</p>
+        <p className="hero__kicker">The Forgotten World</p>
         <p className="hero__meta eyebrow">
           <span>{profile.name}</span>
           <span className="dot" />

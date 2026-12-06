@@ -1,9 +1,10 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { createWorld, islandGeo, C } from './worldScene.js';
+import { createWorld, islandGeo, C, WEATHER } from './worldScene.js';
 import { islands } from '../world.jsx';
 import { gsap, reducedMotion } from '../motion.js';
+import { sound } from '../sound.js';
 
 const hasWebGL = () => {
   try {
@@ -25,7 +26,7 @@ const LANTERNS = [-14, 0, -18];
 // pan = slide the ship toward the right of the frame so text on the left stays readable,
 // exp = exposure, fog = fog bank, dawn = night-to-sunrise.
 const SHOTS = {
-  home: { az: -17, d: 17.5, h: 3.2, at: [0, 4.3, -4], pan: 2.9, exp: 1.15 },
+  home: { az: -17, d: 17.5, h: 1.7, at: [0, 5.2, -4], pan: 2.9, exp: 1.15 }, // low, looking up: the ship towers
   about: { az: 38, d: 22, h: 8.5, at: [0, 6.8, 0], pan: -5, exp: 0.95 },
   journey: { az: 55, d: 24, h: 5, at: [-18, 4, -22], pan: 0, exp: 0.99 },
   projects: { az: -35, d: 20, h: 7, at: [12, -2.5, -16], pan: 0, exp: 0.99 }, // look low so the island clears the cards
@@ -92,6 +93,19 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   }, [invalidate]);
   const bell = useRef(0);
 
+  // The weather picked in the nav; the scene eases into it.
+  const weather = useRef('sunny');
+  useEffect(() => {
+    const pick = (e) => {
+      weather.current = e.detail;
+      const w = WEATHER[e.detail] || WEATHER.night;
+      sound.setWeather(w.rain, w.sea);
+      invalidate();
+    };
+    window.addEventListener('weather', pick);
+    return () => window.removeEventListener('weather', pick);
+  }, [invalidate]);
+
   const wide = size.width >= 1100, mid = size.width >= 768;
   const ship = wide ? { x: 4.6, z: 0 } : mid ? { x: 2.4, z: -2 } : { x: 0.4, z: -6 };
   const panK = wide ? 1 : mid ? 0.6 : 0;
@@ -137,7 +151,7 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     const dawn = lerp('dawn');
     gl.toneMappingExposure = lerp('exp') * (0.03 + 0.97 * voyage.intro);
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
-    world.update(t.current, dt, cam, { shipAt: ship, dawn, fog: lerp('fog'), glow: voyage.glow });
+    world.update(t.current, dt, cam, { shipAt: ship, dawn, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
 
     // Darken behind section text; ease off at dawn so the ending stays bright.
     const s = clamp01(voyage.stage * 1.6) * (1 - 0.45 * dawn);

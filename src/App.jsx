@@ -45,6 +45,7 @@ export default function App() {
     stopScroll(!entered);
   }, [entered]);
   const enter = () => {
+    if (!sound.on) sound.toggle(); // the click is the gesture browsers require before audio may play
     sound.whoosh();
     sessionStorage.setItem('entered', '1');
     setEntered(true); // the world starts rising now, behind the gate as it dissolves
@@ -66,7 +67,10 @@ export default function App() {
         <div className={`gate ${entered ? 'is-leaving' : ''}`} role="dialog" aria-modal="true" aria-labelledby="gate-line">
           <p id="gate-line" className="gate__line">Somewhere past the last lighthouse, a map was left unfinished.</p>
           {ready ? (
-            <button className="gate__enter" onClick={enter} autoFocus>Enter</button>
+            <>
+              <button className="gate__enter" onClick={enter} autoFocus>Enter</button>
+              <p className="gate__hint">Sound on · mute any time</p>
+            </>
           ) : (
             <p className="gate__wait" role="status">The fog is still lifting…</p>
           )}

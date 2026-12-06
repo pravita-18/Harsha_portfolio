@@ -7,7 +7,7 @@ export const C = {
 };
 
 // An enormous full moon sits up and to the right, behind the ship, so its light path runs across the water to the viewer.
-const MOON = new THREE.Vector3(0.34, 0.22, -1).normalize();
+const MOON = new THREE.Vector3(0.12, 0.4, -1).normalize();
 
 // One swell shared by the water shader and the ship, so the hull rides the waves it floats on.
 // [dirX, dirZ, amplitude, wavelength]
@@ -21,26 +21,28 @@ const RIPPLES = [
   [0.9, 0.4, 0.03, 2.3], [-0.6, 0.8, 0.02, 1.5], [0.3, -0.95, 0.012, 0.95], [-0.95, -0.2, 0.008, 0.6],
 ].map(([x, z, a, l]) => { const n = Math.hypot(x, z); return new THREE.Vector4(x / n, z / n, a, (2 * Math.PI) / l); });
 const omega = (k) => Math.sqrt(9.8 * k) * 0.55;
-const swell = (x, z, t) => WAVES.reduce((h, w) => h + w.z * Math.sin(w.w * (w.x * x + w.y * z) - omega(w.w) * t), 0);
+const swell = (x, z, t, k = 1) => k * WAVES.reduce((h, w) => h + w.z * Math.sin(w.w * (w.x * x + w.y * z) - omega(w.w) * t), 0);
 
 const SKY_GLSL = /* glsl */ `
   uniform vec3 uMoonDir, uZenith, uHorizon, uMoonGlow;
+  uniform float uFlash;
   vec3 sky(vec3 d) {
     float h = clamp(d.y, 0.0, 1.0);
     vec3 col = mix(uHorizon, uZenith, pow(h, 0.45));
     float m = max(dot(d, uMoonDir), 0.0);
-    return col + uMoonGlow * (pow(m, 6.0) * 0.14 + pow(m, 40.0) * 0.55 + pow(m, 170.0) * 1.4);
+    col += vec3(0.5, 0.6, 0.75) * uFlash * (0.3 + 0.7 * h); // lightning lights the whole cloud deck
+    return col + uMoonGlow * (pow(m, 6.0) * 0.2 + pow(m, 30.0) * 0.75 + pow(m, 110.0) * 1.6);
   }
 `;
 const WAVE_GLSL = /* glsl */ `
   uniform vec4 uWaves[4];
   uniform vec4 uRipples[4];
-  uniform float uTime;
+  uniform float uTime, uSea;
   float omega(float k) { return sqrt(9.8 * k) * 0.55; }
   float swell(vec2 p) {
     float h = 0.0;
     for (int i = 0; i < 4; i++) { vec4 w = uWaves[i]; h += w.z * sin(w.w * dot(w.xy, p) - omega(w.w) * uTime); }
-    return h;
+    return h * uSea;
   }
   vec2 slope(vec4 w, vec2 p) { return w.z * w.w * cos(w.w * dot(w.xy, p) - omega(w.w) * uTime) * w.xy; }
 `;
@@ -54,16 +56,45 @@ const canvasTexture = (w, h, draw) => {
   return t;
 };
 
-// Night palette, and the dawn it turns into at the final destination.
-// Storm night, and the clearing it turns into at the final destination: the clouds part and the moon blazes.
-const NIGHT = { zenith: C.zenith, horizon: C.horizon, moonGlow: C.moonGlow, moon: C.moon, deep: C.deep, hemi: '#1a4450', key: '#b9e1ee', cloud: '#0b131c' };
+// Weathers the visitor can sail through. Colours: sky (zenith, horizon), the glow and disc of the moon or sun,
+// deep water, ambient (hemi) and key light, clouds, glitter on the water, low mist.
+// dir: where the moon or sun hangs; disc: how visible it is; discCos: its size (cosine of its angular radius);
+// sea: swell height; rain: downpour density; bolt: how often lightning strikes; night: 1 for a cratered moon and
+// for the storm clearing at the final destination.
+const NIGHT = {
+  zenith: C.zenith, horizon: C.horizon, moonGlow: C.moonGlow, moon: C.moon, deep: C.deep, hemi: '#1a4450', key: '#b9e1ee', cloud: '#0b131c', glint: C.glint, mist: '#24727a',
+  dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1,
+};
+export const WEATHER = {
+  sunny: {
+    ...NIGHT, zenith: '#2a74c6', horizon: '#9ccbe6', moonGlow: '#fff1c4', moon: '#fffbea', deep: '#16667a', hemi: '#b8dcea', key: '#fff3dc', cloud: '#ffffff', glint: '#fff6d8', mist: '#cfe6ea',
+    dir: [-0.1, 0.38, -1], discCos: 0.9986, stars: 0, fogNear: 60, fogFar: 260, mistA: 0.12, clouds: 0.3, deck: 1, sea: 0.8, keyI: 4, hemiI: 3, night: 0,
+  },
+  sunset: {
+    ...NIGHT, zenith: '#141a46', horizon: '#e07a48', moonGlow: '#ff8f45', moon: '#ff9a4a', deep: '#14182a', hemi: '#6a4a5e', key: '#ffae6a', cloud: '#2b1a2a', glint: '#ffb066', mist: '#7a4a5a',
+    dir: [-0.02, 0.13, -1], discCos: 0.995, stars: 0.2, fogNear: 40, fogFar: 230, mistA: 0.25, clouds: 0.9, deck: 0.5, sea: 0.9, keyI: 2.6, hemiI: 1.2, night: 0,
+  },
+  fog: {
+    ...NIGHT, zenith: '#13232b', horizon: '#4a6668', moonGlow: '#7fa4a6', moon: '#d4e2e2', deep: '#0d1e22', hemi: '#4a6a70', key: '#9cb8bc', cloud: '#33464c', glint: '#8fb4b4', mist: '#6f8e90',
+    disc: 0, stars: 0, fogNear: 4, fogFar: 75, mistA: 0.6, sea: 0.6, keyI: 1.2, hemiI: 1.6,
+  },
+  rain: {
+    ...NIGHT, zenith: '#0a141c', horizon: '#22363c', moonGlow: '#2e4a50', moon: '#9fb4b8', deep: '#041214', hemi: '#20363c', key: '#7f9ca4', cloud: '#0e171c', glint: '#4f8088', mist: '#2f4a50',
+    disc: 0, stars: 0, fogNear: 15, fogFar: 130, mistA: 0.4, clouds: 1.15, deck: 1, rain: 1, sea: 1.3, bolt: 0.05, keyI: 1.3, hemiI: 1.1,
+  },
+  storm: {
+    ...NIGHT, zenith: '#05090f', horizon: '#152328', moonGlow: '#1e3036', moon: '#8aa0a4', deep: '#020a0c', hemi: '#18282e', key: '#6a8890', cloud: '#070c10', glint: '#3f6c74', mist: '#22383c',
+    disc: 0, stars: 0, fogNear: 10, fogFar: 110, mistA: 0.45, clouds: 1.3, deck: 1, rain: 1.8, sea: 2.3, bolt: 1, keyI: 1.1, hemiI: 0.9,
+  },
+};
+// The clearing a night sky turns into at the final destination: the clouds part and the moon blazes.
 const DAWN = { zenith: '#04102a', horizon: '#0f3a44', moonGlow: '#a3ecf3', moon: '#f2fcff', deep: '#03181c', hemi: '#2a6470', key: '#d6f4ff', cloud: '#14212c' };
 
 // Builds the sea, sky and ship into `scene` (owned by React Three Fiber). The caller drives the camera.
 export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   const root = new THREE.Group();
   scene.add(root);
-  scene.fog = new THREE.Fog(C.horizon, 30, 170);
+  scene.fog = new THREE.Fog(C.horizon, 30, 210);
 
   const disposables = [];
   const track = (x) => { disposables.push(x); return x; };
@@ -71,6 +102,12 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   const U = {
     uTime: { value: 0 },
     uStars: { value: 1 },
+    uFlash: { value: 0 },
+    uSea: { value: 1 },
+    uRain: { value: 0 },
+    uDisc: { value: 1 },
+    uDiscCos: { value: NIGHT.discCos },
+    uCrater: { value: 1 },
     uFog: { value: 0 },
     uShip: { value: new THREE.Vector3() },
     uShipK: { value: SHIP_SCALE },
@@ -99,6 +136,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
       fragmentShader: /* glsl */ `
         ${SKY_GLSL}
         uniform vec3 uMoon;
+        uniform float uDisc, uDiscCos, uCrater;
         varying vec3 vDir;
         float hash(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
         float vnoise(vec2 p) {
@@ -110,10 +148,11 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
           vec3 col = sky(d);
           float m = dot(d, uMoonDir);
           vec3 t1 = normalize(cross(uMoonDir, vec3(0.0, 1.0, 0.0)));
-          vec2 uv = vec2(dot(d, t1), dot(d, cross(t1, uMoonDir))) * 55.0;
+          vec2 uv = vec2(dot(d, t1), dot(d, cross(t1, uMoonDir))) * 36.0;
           float n = vnoise(uv) * 0.55 + vnoise(uv * 2.7) * 0.3 + vnoise(uv * 7.0) * 0.15; // maria and craters
-          float limb = smoothstep(0.9943, 1.0, m); // limb darkening toward the edge of the disc
-          col = mix(col, uMoon * 1.9 * (0.7 + 0.3 * n) * (0.82 + 0.18 * sqrt(limb)), smoothstep(0.99425, 0.99465, m)); // brighter than the sky, so it glows
+          float limb = smoothstep(uDiscCos, 1.0, m); // limb darkening toward the edge of the disc
+          vec3 disc = uMoon * 2.8 * mix(1.0, 0.7 + 0.3 * n, uCrater) * (0.82 + 0.18 * sqrt(limb)); // brighter than the sky, so it glows
+          col = mix(col, disc, smoothstep(uDiscCos - 0.0003, uDiscCos + 0.0003, m) * uDisc);
           gl_FragColor = vec4(col, 1.0);
           #include <tonemapping_fragment>
           #include <colorspace_fragment>
@@ -161,10 +200,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   root.add(stars);
 
   // ---- Ocean: swell displaced in the vertex shader, ripples and moon glitter in the fragment shader.
-  const seg = small ? 140 : 240;
-  const oceanGeo = track(new THREE.PlaneGeometry(420, 420, seg, seg));
+  const seg = small ? 210 : 360;
+  const oceanGeo = track(new THREE.PlaneGeometry(700, 700, seg, seg)); // room for the archipelago on every side
   oceanGeo.rotateX(-Math.PI / 2);
-  oceanGeo.translate(0, 0, -150);
+  oceanGeo.translate(0, 0, -100);
   const ocean = new THREE.Mesh(oceanGeo, track(new THREE.ShaderMaterial({
     uniforms: U,
     vertexShader: /* glsl */ `
@@ -210,12 +249,12 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
         vec2 d = p - uShip.xy;
         float e = length(vec2(dot(d, fwd) / 3.4, dot(d, vec2(-fwd.y, fwd.x)) / 1.05)) / uShipK;
         float n = vnoise(p * 5.0 + vec2(uTime * 0.7, -uTime * 0.4));
-        return smoothstep(2.4, 1.0, e) * smoothstep(0.45, 1.0, n);
+        return smoothstep(3.2, 1.0, e) * smoothstep(0.4, 1.0, n);
       }
       void main() {
         vec2 p = vWorld.xz;
         vec2 g = vec2(0.0);
-        for (int i = 0; i < 4; i++) { g += slope(uWaves[i], p) + slope(uRipples[i], p); }
+        for (int i = 0; i < 4; i++) { g += slope(uWaves[i], p) * uSea + slope(uRipples[i], p) * (0.5 + 0.5 * uSea); }
         float dist = length(cameraPosition.xz - p);
         vec3 N = normalize(mix(vec3(-g.x, 1.0, -g.y), vec3(0.0, 1.0, 0.0), smoothstep(40.0, 160.0, dist) * 0.85));
         vec3 V = normalize(cameraPosition - vWorld);
@@ -224,9 +263,11 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
         vec3 water = uDeep + uCrest * smoothstep(0.05, 0.5, vH) * 0.05;
         vec3 col = mix(water, sky(R), fres);
         float s = max(dot(R, uMoonDir), 0.0);
-        col += uGlint * (pow(s, 450.0) * 5.0 + pow(s, 60.0) * 0.45);
+        col += uGlint * (pow(s, 450.0) * 6.0 + pow(s, 50.0) * 0.75);
         col = mix(col, sky(normalize(vec3(-V.x, 0.0, -V.z))), smoothstep(40.0, 190.0, dist));
-        col += uGold * shipGold(p) * 0.22;
+        col += uGold * shipGold(p) * 0.5;
+        float cap = smoothstep(0.45, 0.85, vH) * smoothstep(1.2, 2.0, uSea) * smoothstep(0.4, 0.8, vnoise(p * 1.7 + uTime * 0.3));
+        col = mix(col, vec3(0.5, 0.6, 0.63), cap * 0.6); // whitecaps breaking on the crests in a storm
         col = mix(col, uHorizon * 0.9, smoothstep(10.0, 110.0, dist) * 0.5); // teal mist lying on the sea
         col = mix(col, (uMoonGlow * 0.35 + uMoon * 0.25), shipFoam(p) * 0.75);
         col = mix(col, uHorizon * 0.55, smoothstep(4.0, 55.0, dist) * uFog); // fog bank in Uncharted Waters
@@ -270,6 +311,46 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
     m.position.set(...p);
     root.add(m);
   });
+  const shadowMat = track(new THREE.MeshBasicMaterial({ color: '#010405' }));
+  const rockMat = track(new THREE.MeshStandardMaterial({ color: '#04090b', roughness: 1 }));
+  // ---- An uncharted archipelago: islands scattered all round the horizon, half lost in the fog,
+  // crowned with sea stacks and dead trees; a few show a light nobody can explain.
+  const rnd = seeded(2024);
+  const isleTrees = [4, 5, 6].map((seed) => track(deadTree(seed)));
+  const ghostMat = track(haloMat.clone());
+  ghostMat.color.set(C.glint);
+  const isleCount = small ? 10 : 16;
+  for (let i = 0; i < isleCount; i++) {
+    const a = (i / isleCount) * Math.PI * 2 + rnd() * 0.3, r = 65 + rnd() * 95;
+    const x = Math.cos(a) * r, z = Math.sin(a) * r - 30;
+    const w = 9 + rnd() * 24, h = 3 + rnd() * 9;
+    const m = new THREE.Mesh(islandGeo(track, 10 + i), islandMat);
+    m.scale.set(w, h, w * (0.45 + rnd() * 0.4));
+    m.rotation.y = rnd() * 6;
+    m.position.set(x, -1.2, z);
+    root.add(m);
+    if (rnd() < 0.55) { // a jagged spire of rock
+      const sh = h * (1.2 + rnd());
+      const st = new THREE.Mesh(track(seaStack(20 + i, sh)), rockMat);
+      st.position.set(x + (rnd() - 0.5) * w * 0.5, -0.5, z + (rnd() - 0.5) * w * 0.3);
+      st.scale.setScalar(1 + w / 20);
+      root.add(st);
+    }
+    for (let k = 0, n = 1 + Math.floor(rnd() * 3); k < n; k++) {
+      const t = new THREE.Mesh(isleTrees[(i + k) % 3], shadowMat);
+      t.position.set(x + (rnd() - 0.5) * w * 0.6, h * 0.7 - 1.2, z + (rnd() - 0.5) * w * 0.25);
+      t.scale.setScalar(1.4 + rnd() * 1.6);
+      t.rotation.y = rnd() * 6;
+      root.add(t);
+    }
+    if (i % 4 === 1) {
+      const g = new THREE.Sprite(i % 8 === 1 ? ghostMat : haloMat);
+      g.position.set(x, h * 0.8, z);
+      g.scale.setScalar(4 + rnd() * 3);
+      root.add(g);
+    }
+  }
+
   const fire = new THREE.Sprite(track(haloMat.clone()));
   fire.position.set(-37, 5.5, -93);
   fire.scale.setScalar(5);
@@ -308,12 +389,81 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   };
   clouds.forEach(placeCloud);
 
+  // A cloud deck spread across the whole sky (the ring above only gathers round the sun or moon).
+  // Fixed directions from the camera, like the sky dome, so it reads as far away; each weather sets how much shows.
+  const deckRnd = seeded(77);
+  // Cumulus: puffs heaped on a flat base, the base shaded grey, so each reads as a cloud and not as haze.
+  const cumulus = track(canvasTexture(256, 128, (g) => {
+    for (let i = 0; i < 22; i++) {
+      const r = 14 + deckRnd() * 30, x = 30 + deckRnd() * 196, y = 104 - r * 0.55 - deckRnd() * 22 * (1 - Math.abs(x - 128) / 128);
+      const p = g.createRadialGradient(x, y, 0, x, y, r);
+      p.addColorStop(0, 'rgba(255,255,255,1)');
+      p.addColorStop(0.65, 'rgba(255,255,255,0.85)');
+      p.addColorStop(1, 'rgba(255,255,255,0)');
+      g.fillStyle = p;
+      g.fillRect(0, 0, 256, 128);
+    }
+    g.globalCompositeOperation = 'source-atop';
+    const shade = g.createLinearGradient(0, 40, 0, 106);
+    shade.addColorStop(0, 'rgba(120,135,150,0)');
+    shade.addColorStop(1, 'rgba(120,135,150,0.55)');
+    g.fillStyle = shade;
+    g.fillRect(0, 0, 256, 128);
+    g.globalCompositeOperation = 'destination-out';
+    g.fillRect(0, 106, 256, 22); // flat base
+  }));
+  const deckAxis = new THREE.Vector3(0, 1, 0);
+  const deck = Array.from({ length: small ? 18 : 30 }, () => {
+    const mat = track(new THREE.SpriteMaterial({ map: cumulus, transparent: true, opacity: 0, depthWrite: false, fog: false }));
+    const c = new THREE.Sprite(mat);
+    const az = deckRnd() * Math.PI * 2, el = 0.08 + deckRnd() * 0.5; // from just above the horizon to high overhead
+    c.userData = { dir: new THREE.Vector3(Math.cos(az) * Math.cos(el), Math.sin(el), Math.sin(az) * Math.cos(el)), base: 0.8 + deckRnd() * 0.2, drift: 0.004 + deckRnd() * 0.004 };
+    const w = 50 + deckRnd() * 60;
+    c.scale.set(w, w * 0.5, 1);
+    c.renderOrder = -1;
+    root.add(c);
+    return c;
+  });
+
   // Teal mist drifting low over the water.
-  const mistMat = track(new THREE.SpriteMaterial({ map: cloudTex, color: '#1c5058', transparent: true, opacity: 0.22, depthWrite: false }));
-  const mist = Array.from({ length: small ? 12 : 22 }, () => {
+  const mistMat = track(new THREE.SpriteMaterial({ map: cloudTex, color: NIGHT.mist, transparent: true, opacity: NIGHT.mistA, depthWrite: false }));
+
+  // Rain: streaks in a box that follows the camera; the shader makes them fall and wraps them round.
+  const rainN = small ? 1500 : 4000;
+  const rp = new Float32Array(rainN * 6), rEnd = new Float32Array(rainN * 2), rSeed = new Float32Array(rainN * 2);
+  for (let i = 0; i < rainN; i++) {
+    const x = (Math.random() - 0.5) * 70, y = Math.random() * 40, z = (Math.random() - 0.5) * 70, k = Math.random();
+    rp.set([x, y, z, x, y, z], i * 6);
+    rEnd.set([0, 1], i * 2);
+    rSeed.set([k, k], i * 2);
+  }
+  const rainGeo = track(new THREE.BufferGeometry());
+  rainGeo.setAttribute('position', new THREE.BufferAttribute(rp, 3));
+  rainGeo.setAttribute('aEnd', new THREE.BufferAttribute(rEnd, 1));
+  rainGeo.setAttribute('aSeed', new THREE.BufferAttribute(rSeed, 1));
+  const rain = new THREE.LineSegments(rainGeo, track(new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aEnd, aSeed;
+      uniform float uTime, uRain;
+      varying float vA;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * (22.0 + aSeed * 8.0), 40.0) - 14.0;
+        p += vec3(-0.3, 1.0, 0.0) * aEnd; // a short streak, slanted by the wind
+        vA = step(aSeed, uRain * 0.55) * (0.35 - aEnd * 0.25); // denser rain shows more streaks
+        gl_Position = projectionMatrix * modelViewMatrix * vec4(p, 1.0);
+      }`,
+    fragmentShader: /* glsl */ `
+      varying float vA;
+      void main() { if (vA <= 0.0) discard; gl_FragColor = vec4(0.66, 0.76, 0.8, vA); }`,
+  })));
+  rain.frustumCulled = false;
+  root.add(rain);
+  const mist = Array.from({ length: small ? 18 : 34 }, () => {
     const m = new THREE.Sprite(mistMat);
     const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 80;
-    m.position.set(Math.cos(a) * r, 0.8 + Math.random() * 2.2, Math.sin(a) * r - 25);
+    m.position.set(Math.cos(a) * r, 0.6 + Math.random() * 4.5, Math.sin(a) * r - 25);
     m.scale.set(40 + Math.random() * 30, 6 + Math.random() * 4, 1);
     m.userData.speed = 0.3 + Math.random() * 0.5;
     root.add(m);
@@ -321,8 +471,6 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   });
 
   // Coast silhouettes: black sea stacks and twisted, dead trees, fading into the fog.
-  const shadowMat = track(new THREE.MeshBasicMaterial({ color: '#010405' }));
-  const rockMat = track(new THREE.MeshStandardMaterial({ color: '#04090b', roughness: 1 }));
   const trees = [1, 2, 3].map((seed) => track(deadTree(seed)));
   [[24, -45, 6, 1], [29, -52, 9, 2], [-48, -55, 11, 3], [-43, -50, 5, 4], [62, -82, 8, 5], [-16, -72, 7, 6], [-62, -70, 6, 7]].forEach(([x, z, h, seed]) => {
     const m = new THREE.Mesh(track(seaStack(seed, h)), rockMat);
@@ -344,34 +492,55 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
     root.add(t);
   });
 
-  // ---- A small flock crossing the sky.
-  const birdMat = track(new THREE.LineBasicMaterial({ color: '#02070b' }));
-  const birds = Array.from({ length: 11 }, (_, i) => {
+  // ---- Wings: moonlit gulls circling the masts, and great dark creatures wheeling across the moon.
+  const birdMat = track(new THREE.MeshBasicMaterial({ color: '#010406', side: THREE.DoubleSide, fog: false }));
+  const gullMat = track(new THREE.MeshBasicMaterial({ color: '#9fb6ba', side: THREE.DoubleSide }));
+  const birds = Array.from({ length: 17 }, (_, i) => {
     const g = track(new THREE.BufferGeometry());
-    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(9), 3));
-    const l = new THREE.Line(g, birdMat);
-    l.userData = { off: i * 1.3, dx: (i % 3) * 2.2 + Math.random(), dy: Math.floor(i / 2) * 1.1 + Math.random() * 0.5 };
-    root.add(l);
-    return l;
+    g.setAttribute('position', new THREE.BufferAttribute(new Float32Array(36), 3));
+    const b = new THREE.Mesh(g, i >= 11 ? birdMat : gullMat);
+    b.frustumCulled = false; // vertices are rewritten every frame, so the bounds never are
+    b.userData = { off: i * 1.3, dx: (i % 3) * 2.2 + Math.random(), dy: Math.floor(i / 2) * 1.1 + Math.random() * 0.5, big: i >= 11 };
+    root.add(b);
+    return b;
   });
+  const moonAt = new THREE.Vector3();
 
   // ---- Per-frame update, called from React Three Fiber's frame loop (no loop of its own).
   const heading = Math.PI + 0.42;
   const fwd = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading));
   const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
-  const pal = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k, new THREE.Color(v)]));
-  const night = pal(NIGHT), dawn = pal(DAWN);
-  const mixInto = (target, k, d) => target.copy(night[k]).lerp(dawn[k], d);
+  // A weather as live values: colours become THREE.Colors, dir a unit vector, the rest stay numbers.
+  const live = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k,
+    typeof v === 'string' ? new THREE.Color(v) : Array.isArray(v) ? new THREE.Vector3(...v).normalize() : v]));
+  const targets = Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, live(v)]));
+  const W = live(WEATHER.sunny); // the weather right now, easing toward the chosen one
+  const dawn = live(DAWN);
+  const COLS = ['zenith', 'horizon', 'moonGlow', 'moon', 'deep', 'hemi', 'key', 'cloud'];
+  const out = Object.fromEntries(COLS.map((k) => [k, new THREE.Color()]));
+  let flash = 0;
 
   // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
-  // glow 0..1 brightens the lanterns (pointer hovering the ship).
-  function update(t, dt, camera, { shipAt, dawn: d = 0, fog = 0, glow = 0 }) {
+  // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
+  // over a few seconds (at once with snap). onLightning: called when lightning strikes.
+  function update(t, dt, camera, { shipAt, dawn: d = 0, fog = 0, glow = 0, weather = 'sunny', snap = false, onLightning }) {
     U.uTime.value = t;
+
+    const goal = targets[weather] || targets.sunny;
+    const k = snap ? 1 : 1 - Math.exp(-dt * 0.8);
+    for (const key in W) {
+      const v = W[key];
+      if (typeof v === 'number') W[key] = v + (goal[key] - v) * k;
+      else if (v.isVector3) v.lerp(goal[key], k).normalize();
+      else v.lerp(goal[key], k);
+    }
+    const dd = d * W.night; // only a night sky clears to the blazing moon
+    COLS.forEach((c) => out[c].copy(W[c]).lerp(dawn[c], dd));
 
     // Ship rides the swell: height from its centre, pitch and roll from bow/stern and port/starboard samples.
     const sx = shipAt.x, sz = shipAt.z;
-    const at = (v, k) => swell(sx + v.x * k, sz + v.z * k, t);
-    ship.position.set(sx, swell(sx, sz, t) * 0.8 - 0.05 * SHIP_SCALE, sz);
+    const at = (v, k) => swell(sx + v.x * k, sz + v.z * k, t, W.sea);
+    ship.position.set(sx, swell(sx, sz, t, W.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
     U.uShip.value.set(sx, sz, heading);
     sails.forEach((m, i) => { m.scale.z = 1 + 0.07 * Math.sin(t * 1.3 + i * 0.7) + 0.03 * Math.sin(t * 3.1 + i); });
     ship.rotation.y = heading;
@@ -394,31 +563,77 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
       c.userData.ang += c.userData.spin * dt;
       c.userData.part = d * 40; // the storm parts at the final destination
       placeCloud(c);
-      c.material.opacity = c.userData.base * (1 - 0.55 * d);
+      c.material.opacity = c.userData.base * (1 - 0.55 * dd) * W.clouds;
     });
     mist.forEach((m) => {
       m.position.x += m.userData.speed * dt;
       if (m.position.x > 100) m.position.x = -100;
     });
+    moonAt.copy(camera.position).addScaledVector(W.dir, 150); // the great wings wheel across the sun, tied to the camera like the sky
     birds.forEach((b, i) => {
       const u = b.userData;
-      const x = ((t * 1.6 + 40) % 160) - 80 + u.dx;
-      b.position.set(x, 15 + u.dy + Math.sin(t * 0.6 + u.off) * 0.6, i > 5 ? -90 : -48);
-      const f = Math.sin(t * 7 + u.off) * 0.35;
-      b.geometry.attributes.position.array.set([-0.7, f, 0, 0, -0.05, 0, 0.7, f, 0]);
+      const arr = b.geometry.attributes.position.array;
+      if (u.big) {
+        const a = t * 0.06 + u.off;
+        b.position.copy(moonAt).addScaledVector(mT1, Math.cos(a) * 30).addScaledVector(mT2, Math.sin(a * 1.7) * 10 + 3);
+        b.lookAt(camera.position);
+        const w = 2.2 + (i % 3) * 0.6, f = Math.sin(t * 2.6 + u.off) * 0.45 * w;
+        // two swept, bat-like wings meeting at the body (the second pair of triangles stays empty)
+        arr.set([0, 0, 0, -w, f, 0, -0.45 * w, -0.12 * w, 0, 0, 0, 0, 0.45 * w, -0.12 * w, 0, w, f, 0]);
+      } else {
+        // Gulls wheel round the masts, gliding, with a few beats now and then.
+        const a = t * 0.2 + u.off * 0.55, r = 9 + (i % 4) * 2.5;
+        b.position.set(sx + Math.cos(a) * r, 12 + u.dy * 0.8 + Math.sin(t * 0.5 + u.off) * 0.8, sz + Math.sin(a) * r * 0.7);
+        b.lookAt(camera.position);
+        const w = 0.5, beat = Math.sin(t * 0.7 + u.off) > 0.4 ? 1 : 0.15;
+        const f = Math.sin(t * 6 + u.off) * 0.35 * w * beat;
+        // crooked gull wing: shoulder up to the wrist, then the hand angled down to the tip
+        const wing = (k) => [0, 0, 0, k * 0.45 * w, 0.22 * w + f, 0, k * 0.35 * w, -0.06 * w, 0, k * 0.45 * w, 0.22 * w + f, 0, k * w, f * 1.6 - 0.04 * w, 0, k * 0.35 * w, -0.06 * w, 0];
+        arr.set([...wing(-1), ...wing(1)]);
+      }
       b.geometry.attributes.position.needsUpdate = true;
     });
 
-    // Storm to clearing: sky and water brighten under the moon as the clouds draw back.
-    ['zenith', 'horizon', 'moonGlow', 'moon', 'deep'].forEach((k) => mixInto(U[`u${k[0].toUpperCase()}${k.slice(1)}`].value, k, d));
-    mixInto(hemi.color, 'hemi', d);
-    mixInto(moonLight.color, 'key', d);
-    clouds.forEach((c) => mixInto(c.material.color, 'cloud', d));
-    U.uStars.value = 1 - 0.3 * d;
+    // Lightning: a sudden flicker over sky and sea that dies away fast.
+    if (!snap && W.bolt > 0.01 && Math.random() < dt * W.bolt * 0.15) { flash = 1; onLightning?.(); }
+    flash = Math.max(0, flash - dt * 2.5);
+    U.uFlash.value = flash * (0.6 + 0.4 * Math.sin(t * 60)) * Math.min(1, W.bolt * 4);
+
+    // Apply the weather (and, for a night sky, the clearing at the final destination).
+    U.uZenith.value.copy(out.zenith);
+    U.uHorizon.value.copy(out.horizon);
+    U.uMoonGlow.value.copy(out.moonGlow);
+    U.uMoon.value.copy(out.moon);
+    U.uDeep.value.copy(out.deep);
+    U.uGlint.value.copy(W.glint);
+    U.uMoonDir.value.copy(W.dir);
+    U.uDisc.value = Math.max(W.disc, dd);
+    U.uDiscCos.value = W.discCos;
+    U.uCrater.value = W.night;
+    U.uSea.value = W.sea;
+    U.uRain.value = W.rain;
+    hemi.color.copy(out.hemi);
+    hemi.intensity = W.hemiI + U.uFlash.value * 2.5;
+    moonLight.color.copy(out.key);
+    moonLight.intensity = W.keyI;
+    moonLight.position.copy(W.dir).multiplyScalar(100);
+    clouds.forEach((c) => c.material.color.copy(out.cloud));
+    deck.forEach((c) => {
+      c.userData.dir.applyAxisAngle(deckAxis, c.userData.drift * dt); // the deck drifts slowly round the sky
+      c.position.copy(camera.position).addScaledVector(c.userData.dir, 190);
+      c.material.color.copy(out.cloud);
+      c.material.opacity = c.userData.base * W.deck;
+      c.visible = W.deck > 0.01;
+    });
+    mistMat.color.copy(W.mist);
+    mistMat.opacity = W.mistA;
+    U.uStars.value = W.stars * (1 - 0.3 * d);
     U.uFog.value = fog;
     scene.fog.color.copy(U.uHorizon.value);
-    scene.fog.near = 30 - fog * 26;
-    scene.fog.far = 170 - fog * 115;
+    scene.fog.near = THREE.MathUtils.lerp(W.fogNear, 4, fog);
+    scene.fog.far = THREE.MathUtils.lerp(W.fogFar, 55, fog);
+    rain.position.copy(camera.position);
+    rain.visible = W.rain > 0.01;
 
     sky.position.copy(camera.position);
   }
@@ -540,9 +755,9 @@ function flagTexture() {
 function sailTexture(skull) {
   const t = canvasTexture(512, 512, (g, w, h) => {
     const base = g.createLinearGradient(0, 0, 0, h);
-    base.addColorStop(0, '#3b403f');
-    base.addColorStop(0.7, '#272c2c');
-    base.addColorStop(1, '#171b1b');
+    base.addColorStop(0, '#1d2122');
+    base.addColorStop(0.7, '#121515');
+    base.addColorStop(1, '#090b0b');
     g.fillStyle = base;
     g.fillRect(0, 0, w, h);
     // fibre and stains
@@ -569,7 +784,7 @@ function sailTexture(skull) {
     for (let x = 14; x < w; x += 26) g.fillRect(x, 80, 2, 14);
     // bolt rope round the edges
     g.strokeStyle = 'rgba(20,14,8,0.8)'; g.lineWidth = 8; g.strokeRect(0, 0, w, h);
-    if (skull) jollyRoger(g, 256, 250, 1.9, '#d8d2c0', '#272c2c');
+    if (skull) jollyRoger(g, 256, 250, 1.9, '#d8d2c0', '#121515');
     // ragged foot and small tears
     g.globalCompositeOperation = 'destination-out';
     g.beginPath();
@@ -578,9 +793,10 @@ function sailTexture(skull) {
     g.lineTo(w, h);
     g.fill();
     if (!skull) {
-      for (let i = 0; i < 5; i++) {
+      for (let i = 0; i < 12; i++) { // rips and holes, a few of them large
+        const big = i < 3 ? 3 : 1;
         g.beginPath();
-        g.ellipse(60 + Math.random() * 390, 260 + Math.random() * 180, 2 + Math.random() * 3, 6 + Math.random() * 10, Math.random() * 0.6, 0, Math.PI * 2);
+        g.ellipse(40 + Math.random() * 430, 140 + Math.random() * 320, (2 + Math.random() * 4) * big, (6 + Math.random() * 12) * big, Math.random() * 0.6, 0, Math.PI * 2);
         g.fill();
       }
     }
@@ -627,7 +843,7 @@ function plankTexture() {
 }
 
 // The ship is a big galleon: everything is modelled at 1 and the whole ship scaled up.
-const SHIP_SCALE = 1.4;
+const SHIP_SCALE = 1.6;
 
 // Half the hull's width at (x along the keel, y height): a pinched bow, tapered stern, rounded bilge,
 // and tumblehome (the sides curving back in toward the deck), as on a real galleon.
@@ -655,7 +871,7 @@ function buildShip(track, haloMat) {
   };
   const sailMat = sail(false);
   const skullSailMat = sail(true);
-  const jibMat = track(new THREE.MeshStandardMaterial({ color: '#272c2c', roughness: 1, side: THREE.DoubleSide, emissive: '#0d3236', emissiveIntensity: 0.4 }));
+  const jibMat = track(new THREE.MeshStandardMaterial({ color: '#121515', roughness: 1, side: THREE.DoubleSide, emissive: '#0d3236', emissiveIntensity: 0.4 }));
   const red = track(new THREE.MeshStandardMaterial({ color: '#6e1810', roughness: 0.6 }));
   const iron = track(new THREE.MeshStandardMaterial({ color: '#1d1d21', roughness: 0.45, metalness: 0.7 }));
   const glowMat = track(new THREE.MeshBasicMaterial({ color: C.glow }));

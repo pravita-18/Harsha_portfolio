@@ -116,6 +116,8 @@ function WorldMap({ open, onClose, active, found, onGo }) {
   );
 }
 
+const WEATHERS = [['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
+
 export default function Nav() {
   const [active, setActive] = useState('home');
   const [scrolled, setScrolled] = useState(false);
@@ -123,6 +125,14 @@ export default function Nav() {
   const [toast, setToast] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
+  const [weather, setWeather] = useState('sunny');
+  useEffect(() => { document.documentElement.dataset.weather = weather; }, [weather]); // lets the CSS lift the night overlays by day
+  // The gate can switch sound on too, so follow the sound module rather than only our own button.
+  useEffect(() => {
+    const sync = () => setSoundOn(sound.on);
+    window.addEventListener('soundchange', sync);
+    return () => window.removeEventListener('soundchange', sync);
+  }, []);
 
   useEffect(() => {
     const io = new IntersectionObserver(
@@ -202,6 +212,19 @@ export default function Nav() {
             <span aria-hidden="true">{found.size}/{charted.length}</span>
             <span className="sr-only">{found.size} of {charted.length} islands charted</span>
           </p>
+          <label className="nav__weather">
+            <span className="sr-only">Weather</span>
+            <select
+              value={weather}
+              onChange={(e) => {
+                setWeather(e.target.value);
+                sound.tick();
+                window.dispatchEvent(new CustomEvent('weather', { detail: e.target.value }));
+              }}
+            >
+              {WEATHERS.map(([id, label]) => <option key={id} value={id}>{label}</option>)}
+            </select>
+          </label>
           <button className="nav__sound" aria-pressed={soundOn} onClick={() => setSoundOn(sound.toggle())}>
             <svg viewBox="0 0 24 24" aria-hidden="true">
               <path d="M4 9h4l5-4v14l-5-4H4z" />

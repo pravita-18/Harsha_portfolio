@@ -1,13 +1,14 @@
 /* ============================================================
-   The Journey of an Explorer
-   Palette: deep ocean, midnight navy, antique gold, parchment, sea green, lantern glow
+   The Forgotten World
+   Palette: midnight blue, deep ocean teal, turquoise, icy moonlight, antique gold, black.
+   UI surfaces are flat colour: the only gradients left are the sky, fog and light in the scene itself.
    ============================================================ */
 :root {
   --bg: #07131D;
   --navy: #102A43;
   --gold: #D6A84F;
   --parch: #E6D5B8;
-  --sea: #2F5E45;
+  --sea: #1E6B6E;
   --glow: #F4B942;
   --ink: #2b1d0e;
   --ink-soft: #5a4630;
@@ -21,10 +22,7 @@
   --f-body: 'Inter', system-ui, sans-serif;
   --pad: clamp(1.25rem, 4vw, 4rem);
   --ease: cubic-bezier(0.22, 1, 0.36, 1);
-  --parchment:
-    radial-gradient(ellipse at 30% 20%, rgba(255, 248, 230, 0.55), transparent 60%),
-    radial-gradient(ellipse at 70% 90%, rgba(150, 110, 60, 0.25), transparent 55%),
-    linear-gradient(160deg, #eee0c3, #dcc6a0 60%, #cdb185);
+  --parchment: #e2cfa9;
 }
 
 *, *::before, *::after { box-sizing: border-box; }
@@ -70,7 +68,7 @@ section:focus { outline: none; }
   font-family: var(--f-display); font-size: 0.78rem; letter-spacing: 0.24em; text-transform: uppercase;
   color: var(--gold); margin-bottom: 1.75rem; display: flex; align-items: center; gap: 0.9rem;
 }
-.eyebrow::before { content: ''; width: 40px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); flex: none; }
+.eyebrow::before { content: ''; width: 40px; height: 1px; background: var(--gold); flex: none; }
 .island-tag { flex-wrap: wrap; row-gap: 0.35rem; }
 .island-tag__name { font-size: clamp(0.85rem, 1.2vw, 1rem); font-weight: 600; text-shadow: 0 0 18px rgba(244, 185, 66, 0.35); }
 .island-tag__name::after { content: '✦'; margin-left: 0.9rem; font-size: 0.6rem; opacity: 0.7; }
@@ -96,7 +94,7 @@ section:focus { outline: none; }
 }
 .btn:hover { border-color: var(--gold); transform: translateY(-2px); }
 .btn--primary {
-  background: linear-gradient(180deg, #ecc778, #c99a45 55%, #a87b30); color: #1d1307; border-color: #f1d28e;
+  background: var(--gold); color: #1d1307; border-color: #f1d28e;
   box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 10px 30px -10px rgba(244, 185, 66, 0.55);
 }
 .btn--primary:hover { box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.45), 0 14px 44px -8px rgba(244, 185, 66, 0.8); }
@@ -131,7 +129,7 @@ section:focus { outline: none; }
 .nav__tools { justify-self: end; display: flex; align-items: center; gap: 0.75rem; }
 .nav__progress { display: flex; align-items: center; gap: 0.55rem; font-family: var(--f-display); font-size: 0.8rem; color: var(--gold); padding: 0 0.85rem 0 0.5rem; min-height: 44px; }
 /* Dark backing so the controls stay legible against the bright moonlit sky. */
-.nav__progress, .nav__sound { background: rgba(7, 19, 29, 0.6); backdrop-filter: blur(8px); border: 1px solid var(--line); }
+.nav__progress, .nav__sound, .nav__weather select { background: rgba(7, 19, 29, 0.6); backdrop-filter: blur(8px); border: 1px solid var(--line); }
 .nav__ring {
   width: 26px; height: 26px; border-radius: 50%;
   background: conic-gradient(var(--gold) calc(var(--p) * 1turn), rgba(214, 168, 79, 0.15) 0);
@@ -140,6 +138,15 @@ section:focus { outline: none; }
 .nav__sound { display: flex; align-items: center; gap: 0.5rem; padding: 0.45rem 0.85rem; border: 1px solid var(--line); font-family: var(--f-display); font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); transition: color 0.3s, border-color 0.3s; min-height: 44px; }
 .nav__sound svg { width: 20px; height: 20px; fill: currentColor; }
 .nav__sound svg .w { fill: none; stroke: currentColor; stroke-width: 1.6; stroke-linecap: round; }
+/* Weather picker: a native select, styled like its neighbours, with a drawn caret instead of the default arrow. */
+.nav__weather { position: relative; display: flex; }
+.nav__weather::after { content: ''; position: absolute; right: 0.85rem; top: 50%; width: 6px; height: 6px; border: solid var(--gold); border-width: 0 1px 1px 0; transform: translateY(-70%) rotate(45deg); pointer-events: none; }
+.nav__weather select {
+  appearance: none; min-height: 44px; padding: 0.45rem 2.1rem 0.45rem 0.85rem; font-family: var(--f-display); font-size: 0.7rem; letter-spacing: 0.14em; text-transform: uppercase;
+  color: var(--muted); cursor: pointer; transition: color 0.3s, border-color 0.3s;
+}
+.nav__weather select:hover, .nav__weather select:focus-visible { color: var(--glow); border-color: var(--line-strong); }
+.nav__weather option { background: var(--bg); color: var(--text); }
 .nav__sound:hover, .nav__sound[aria-pressed='true'] { color: var(--glow); border-color: var(--line-strong); }
 
 /* ============ Voyage bar: the ship sails the route as you scroll ============ */
@@ -179,7 +186,7 @@ section:focus { outline: none; }
 /* ============ Compass: opens the world map ============ */
 .compass {
   position: fixed; z-index: 51; right: 16px; bottom: 12px; width: 66px; height: 66px; border-radius: 50%;
-  background: radial-gradient(circle at 35% 30%, #1d3b57, #07131D 70%); border: 1px solid var(--line-strong);
+  background: #0b1b29; border: 1px solid var(--line-strong);
   box-shadow: 0 0 0 4px rgba(7, 19, 29, 0.8), 0 0 0 5px rgba(214, 168, 79, 0.25), 0 16px 30px -10px #000;
   transition: transform 0.5s var(--ease), box-shadow 0.4s;
 }
@@ -203,7 +210,7 @@ section:focus { outline: none; }
 }
 .toast__seal {
   width: 44px; height: 44px; border-radius: 50%; display: grid; place-items: center; flex: none; color: #f3d48c; font-size: 1.1rem;
-  background: radial-gradient(circle at 35% 30%, #b03a24, #6d1c10); box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.15), 0 2px 6px rgba(0, 0, 0, 0.4);
+  background: #8a2616; box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.15), 0 2px 6px rgba(0, 0, 0, 0.4);
   animation: seal 0.6s 0.2s var(--ease) both;
 }
 .toast small { display: block; font-family: var(--f-display); font-size: 0.62rem; letter-spacing: 0.22em; text-transform: uppercase; color: #8a3b22; }
@@ -239,7 +246,7 @@ section:focus { outline: none; }
 .chart__close:hover { background: var(--ink); color: var(--parch); }
 .chart__sea {
   position: relative; width: 100%; margin-top: 1rem; border: 3px double rgba(74, 53, 32, 0.55);
-  background: repeating-linear-gradient(0deg, rgba(47, 94, 69, 0.1) 0 1px, transparent 1px 10px), rgba(47, 94, 69, 0.08);
+  background: repeating-linear-gradient(0deg, rgba(30, 107, 110, 0.12) 0 1px, transparent 1px 10px), rgba(30, 107, 110, 0.08);
 }
 .chart__sea svg:not(.chart__ship) { position: absolute; inset: 0; width: 100%; height: 100%; }
 .chart__route { fill: none; stroke: #8a3b22; stroke-width: 2.5; stroke-dasharray: 2 10; stroke-linecap: round; }
@@ -282,7 +289,7 @@ main { position: relative; z-index: 1; }
 .hero__grain {
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(7, 19, 29, 0.8) 0%, rgba(7, 19, 29, 0.35) 45%, transparent 70%),
+    linear-gradient(90deg, rgba(7, 19, 29, 0.8) 0%, rgba(7, 19, 29, 0.3) 38%, transparent 52%),
     linear-gradient(to bottom, transparent 70%, var(--bg));
 }
 .hero__bars i { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 3; pointer-events: none; }
@@ -296,7 +303,7 @@ main { position: relative; z-index: 1; }
   font-family: var(--f-display); font-size: clamp(0.7rem, 1.1vw, 0.9rem); letter-spacing: 0.42em; text-transform: uppercase; color: var(--gold);
   display: flex; align-items: center; gap: 1rem; margin-bottom: 1.25rem; text-shadow: 0 0 20px rgba(244, 185, 66, 0.4);
 }
-.hero__kicker::before { content: ''; width: 48px; height: 1px; background: linear-gradient(90deg, transparent, var(--gold)); flex: none; }
+.hero__kicker::before { content: ''; width: 48px; height: 1px; background: var(--gold); flex: none; }
 .hero__meta { gap: 0.75rem; flex-wrap: wrap; color: var(--muted); font-size: 0.72rem; }
 .hero__meta::before { display: none; }
 .hero__meta .dot { width: 5px; height: 5px; background: var(--gold); rotate: 45deg; }
@@ -306,7 +313,7 @@ main { position: relative; z-index: 1; }
 }
 .hero__name .ch {
   display: inline-block; padding-bottom: 0.05em;
-  background: linear-gradient(180deg, #fbf1db 10%, #e4c68a 55%, #a9792f 100%); -webkit-background-clip: text; background-clip: text; color: transparent;
+  color: #e9d2a0;
   filter: drop-shadow(0 6px 24px rgba(0, 0, 0, 0.6));
 }
 .hero__period { color: var(--glow); text-shadow: 0 0 30px rgba(244, 185, 66, 0.8); }
@@ -317,7 +324,7 @@ main { position: relative; z-index: 1; }
 .hero__cta { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; }
 .btn--begin { padding: 1.15rem 2rem; font-size: 0.85rem; position: relative; overflow: hidden; margin-right: 0.75rem; }
 .btn--begin::after {
-  content: ''; position: absolute; inset: 0; background: linear-gradient(105deg, transparent 35%, rgba(255, 255, 255, 0.55) 50%, transparent 65%);
+  content: ''; position: absolute; inset: 0; background: rgba(255, 255, 255, 0.35); clip-path: polygon(44% 0, 56% 0, 48% 100%, 36% 100%);
   transform: translateX(-120%); animation: shine 4.5s 3s ease-in-out infinite;
 }
 .btn--begin span { position: relative; }
@@ -327,14 +334,11 @@ main { position: relative; z-index: 1; }
   font-family: var(--f-display); font-size: 0.68rem; letter-spacing: 0.24em; text-transform: uppercase; color: var(--muted);
 }
 .hero__scroll { display: flex; align-items: center; gap: 0.75rem; }
-.hero__scroll i { width: 1px; height: 40px; background: linear-gradient(var(--gold), transparent); animation: drip 2s var(--ease) infinite; transform-origin: top; }
+.hero__scroll i { width: 1px; height: 40px; background: var(--gold); animation: drip 2s var(--ease) infinite; transform-origin: top; }
 @keyframes drip { 0% { transform: scaleY(0); } 50% { transform: scaleY(1); } 100% { transform: scaleY(1); opacity: 0; } }
 
 /* ============ Captain's Log (About) ============ */
 .about {
-  background:
-    radial-gradient(ellipse 55% 45% at 12% 25%, rgba(244, 185, 66, 0.1), transparent 70%),
-    radial-gradient(ellipse 40% 40% at 90% 80%, rgba(47, 94, 69, 0.08), transparent 70%);
 }
 .about__grid { display: grid; grid-template-columns: minmax(260px, 5fr) 7fr; gap: clamp(2.5rem, 7vw, 7rem); align-items: start; }
 .portrait { position: relative; margin: 0; }
@@ -346,7 +350,7 @@ main { position: relative; z-index: 1; }
 .portrait__frame img { width: 100%; height: 100%; object-fit: cover; filter: sepia(0.15) contrast(1.05); }
 .portrait__empty {
   height: 100%; display: grid; place-items: center; align-content: center; gap: 1rem; text-align: center; padding: 2rem;
-  background: radial-gradient(circle at 50% 35%, rgba(244, 185, 66, 0.16), transparent 60%), repeating-linear-gradient(45deg, transparent 0 18px, rgba(214, 168, 79, 0.04) 18px 19px);
+  background: repeating-linear-gradient(45deg, transparent 0 18px, rgba(214, 168, 79, 0.04) 18px 19px);
 }
 .portrait__empty span { font-family: var(--f-display); font-size: 9rem; line-height: 1; color: transparent; -webkit-text-stroke: 1px var(--gold); }
 .portrait__empty small { color: var(--muted); font-size: 0.8rem; }
@@ -359,7 +363,7 @@ main { position: relative; z-index: 1; }
   display: grid; gap: 2rem; padding: clamp(1.75rem, 4vw, 3rem); position: relative;
   background:
     repeating-linear-gradient(180deg, transparent 0 2.4rem, rgba(214, 168, 79, 0.06) 2.4rem calc(2.4rem + 1px)),
-    linear-gradient(180deg, rgba(230, 213, 184, 0.05), rgba(230, 213, 184, 0.015));
+    rgba(230, 213, 184, 0.03);
   border: 1px solid var(--line); border-left: 3px double var(--line-strong);
 }
 .about__text .h2 { margin-bottom: 0; }
@@ -367,7 +371,7 @@ main { position: relative; z-index: 1; }
 .mottos p { font-family: var(--f-head); font-style: italic; font-size: clamp(1.3rem, 2vw, 1.7rem); color: var(--glow); }
 .mindset { display: grid; grid-template-columns: repeat(4, 1fr); gap: 1rem; margin-top: clamp(4rem, 9vw, 8rem); }
 .mindset__item { position: relative; background: var(--panel); border: 1px solid var(--line); padding: 2rem 1.75rem 2.5rem; transition: border-color 0.5s, transform 0.6s var(--ease); overflow: hidden; }
-.mindset__item::before { content: ''; position: absolute; inset: 0; background: radial-gradient(circle at 50% 0%, rgba(244, 185, 66, 0.18), transparent 60%); opacity: 0; transition: opacity 0.5s; }
+.mindset__item::before { content: ''; position: absolute; inset: 0; background: rgba(244, 185, 66, 0.07); opacity: 0; transition: opacity 0.5s; }
 .mindset__item:hover { border-color: var(--line-strong); transform: translateY(-4px); }
 .mindset__item:hover::before { opacity: 1; }
 .mindset__num { font-family: var(--f-display); font-size: 0.78rem; color: var(--gold); letter-spacing: 0.1em; }
@@ -376,9 +380,6 @@ main { position: relative; z-index: 1; }
 
 /* ============ Guild Harbour (Journey) ============ */
 .journey {
-  background:
-    radial-gradient(ellipse 70% 40% at 50% 100%, rgba(47, 94, 69, 0.18), transparent 70%),
-    radial-gradient(ellipse 45% 30% at 85% 8%, rgba(244, 185, 66, 0.07), transparent 70%);
 }
 /* A row of harbour lights twinkling along the top of the section. */
 .journey::before {
@@ -403,7 +404,7 @@ main { position: relative; z-index: 1; }
 .timeline__dot { position: absolute; left: calc(-2.75rem + 1px); top: 1.85rem; width: 14px; height: 14px; border-radius: 50%; background: radial-gradient(circle, var(--glow) 0 3px, var(--bg) 4px); border: 1px solid var(--gold); z-index: 1; }
 .tcard {
   border: 1px solid var(--line); transition: border-color 0.4s;
-  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 11px), linear-gradient(180deg, rgba(58, 38, 23, 0.55), rgba(27, 18, 11, 0.55));
+  background: repeating-linear-gradient(90deg, rgba(255, 255, 255, 0.012) 0 2px, transparent 2px 11px), rgba(40, 27, 17, 0.55);
 }
 .tcard:hover, .tcard[open] { border-color: var(--line-strong); }
 .tcard summary { list-style: none; cursor: pointer; padding: 1.5rem 1.75rem; display: grid; grid-template-columns: 1fr auto; gap: 0.25rem 1rem; align-items: center; }
@@ -422,8 +423,6 @@ main { position: relative; z-index: 1; }
 /* ============ Treasure Island (Projects) ============ */
 .projects {
   padding-top: clamp(5rem, 8vw, 7rem); padding-bottom: 0;
-  background:
-    radial-gradient(ellipse 55% 45% at 50% 62%, rgba(214, 168, 79, 0.11), transparent 70%);
 }
 .projects__head { margin-bottom: 2.5rem; }
 .projects__head .h2 { margin-bottom: 1rem; }
@@ -431,17 +430,17 @@ main { position: relative; z-index: 1; }
 .pcard {
   --rx: 0deg; --ry: 0deg; --mx: 50%; --my: 50%;
   position: relative; width: clamp(300px, min(34vw, 50vh), 520px); border: 1px solid var(--line);
-  background: linear-gradient(180deg, rgba(16, 42, 67, 0.6), rgba(7, 19, 29, 0.92));
+  background: rgba(8, 22, 33, 0.88);
   overflow: hidden; display: flex; flex-direction: column; transform: perspective(900px) rotateX(var(--rx)) rotateY(var(--ry));
   transition: transform 0.6s var(--ease), border-color 0.4s, box-shadow 0.5s;
 }
-.pcard::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: radial-gradient(400px circle at var(--mx) var(--my), rgba(244, 185, 66, 0.12), transparent 45%); }
+.pcard::after { content: ''; position: absolute; inset: 0; pointer-events: none; opacity: 0; transition: opacity 0.4s; background: rgba(244, 185, 66, 0.05); }
 .pcard:hover { border-color: var(--line-strong); box-shadow: 0 30px 60px -30px rgba(244, 185, 66, 0.35); }
 .pcard:hover::after { opacity: 1; }
 .pcard__hit { position: absolute; inset: 0; z-index: 2; }
 .pcard__media {
   aspect-ratio: 16 / 10; display: grid; place-items: end center; overflow: hidden; position: relative; border-bottom: 1px solid var(--line);
-  background: radial-gradient(ellipse 70% 30% at 50% 92%, rgba(214, 168, 79, 0.25), transparent 70%), radial-gradient(circle at 50% 30%, #12283a, #08151f 75%);
+  background: #0a1b28;
 }
 .pcard__media img { width: 100%; height: 100%; object-fit: cover; transition: transform 0.9s var(--ease); place-self: stretch; }
 .pcard:hover .pcard__media img { transform: scale(1.05); }
@@ -485,7 +484,7 @@ main { position: relative; z-index: 1; }
 .detail::backdrop { background: rgba(3, 9, 14, 0.82); backdrop-filter: blur(6px); }
 .detail__inner { padding: clamp(1.75rem, 5vw, 3.5rem); overflow-y: auto; max-height: calc(100svh - 2rem); display: grid; gap: 1.5rem; }
 .detail .eyebrow { color: #8a3b22; }
-.detail .eyebrow::before { background: linear-gradient(90deg, transparent, #8a3b22); }
+.detail .eyebrow::before { background: #8a3b22; }
 .detail .h2 { margin: 0; max-width: none; font-size: clamp(2.2rem, 5vw, 3.8rem); color: var(--ink); }
 .detail .lead { color: var(--ink); }
 .detail__close { position: absolute; top: 1rem; right: 1rem; width: 44px; height: 44px; border-radius: 50%; border: 1px solid rgba(43, 29, 14, 0.4); font-size: 1.5rem; line-height: 1; color: var(--ink); transition: background 0.3s, color 0.3s; }
@@ -503,12 +502,9 @@ main { position: relative; z-index: 1; }
 
 /* ============ Horizon Point (Goals) ============ */
 .goals {
-  background:
-    radial-gradient(circle at 86% 28%, transparent 0 32%, var(--bg) 62%),
-    repeating-conic-gradient(from 0deg at 86% 28%, rgba(214, 168, 79, 0.09) 0 0.35deg, transparent 0.35deg 11.25deg);
 }
 .goals__grid { display: grid; grid-template-columns: 1fr 1fr; gap: 1.5rem; margin: clamp(3rem, 6vw, 5rem) 0; }
-.goal { padding: clamp(2rem, 4vw, 3rem); display: grid; gap: 1.25rem; align-content: start; background: linear-gradient(160deg, rgba(47, 94, 69, 0.22), rgba(4, 10, 14, 0.85)); color: var(--parch); border: 1px solid var(--line-strong); box-shadow: 0 30px 60px -30px #000; }
+.goal { padding: clamp(2rem, 4vw, 3rem); display: grid; gap: 1.25rem; align-content: start; background: rgba(5, 21, 25, 0.86); color: var(--parch); border: 1px solid var(--line-strong); box-shadow: 0 30px 60px -30px #000; }
 .goal h3 { font-size: clamp(1.7rem, 2.8vw, 2.5rem); }
 .goal p { color: var(--muted); }
 .goal__tag { justify-self: start; font-family: var(--f-display); font-size: 0.7rem; font-weight: 600; letter-spacing: 0.2em; text-transform: uppercase; padding: 0.35rem 0.85rem; background: var(--gold); color: #0b0805; }
@@ -525,10 +521,6 @@ main { position: relative; z-index: 1; }
 
 /* ============ Lantern Cove (Beyond) ============ */
 .beyond {
-  background:
-    radial-gradient(circle at 12% 30%, rgba(244, 185, 66, 0.1), transparent 20%),
-    radial-gradient(circle at 88% 18%, rgba(244, 185, 66, 0.08), transparent 18%),
-    radial-gradient(circle at 70% 85%, rgba(244, 185, 66, 0.07), transparent 22%);
 }
 /* Floating lanterns drifting over the cove. */
 .beyond::before, .beyond::after {
@@ -549,18 +541,18 @@ main { position: relative; z-index: 1; }
   display: flex; flex-direction: column; justify-content: flex-end; gap: 0.6rem; overflow: hidden; grid-column: span 2;
   transition: transform 0.6s var(--ease), border-color 0.4s, box-shadow 0.5s;
 }
-.interest::before { content: ''; position: absolute; top: -40%; left: 50%; width: 120%; aspect-ratio: 1; translate: -50% 0; background: radial-gradient(circle, rgba(244, 185, 66, 0.16), transparent 55%); opacity: 0; transition: opacity 0.6s; }
+.interest::before { content: ''; position: absolute; top: -40%; left: 50%; width: 120%; aspect-ratio: 1; translate: -50% 0; background: rgba(244, 185, 66, 0.07); border-radius: 50%; opacity: 0; transition: opacity 0.6s; }
 .interest:hover { transform: translateY(-6px); border-color: var(--line-strong); box-shadow: 0 30px 50px -30px rgba(244, 185, 66, 0.4); }
 .interest:hover::before { opacity: 1; }
 .interest--0, .interest--1 { grid-column: span 3; }
-.interest--4 { grid-column: span 2; background: linear-gradient(160deg, rgba(214, 168, 79, 0.12), rgba(4, 9, 12, 0.85) 60%); color: var(--gold); border-color: var(--gold); box-shadow: inset 0 0 40px rgba(214, 168, 79, 0.08); }
+.interest--4 { grid-column: span 2; background: rgba(8, 14, 16, 0.88); color: var(--gold); border-color: var(--gold); box-shadow: inset 0 0 40px rgba(214, 168, 79, 0.08); }
 .interest.interest--4 p, .interest.interest--4 .interest__n { color: var(--muted); }
 .interest__n { position: absolute; top: 1.5rem; left: 2rem; font-family: var(--f-display); font-size: 0.75rem; letter-spacing: 0.14em; color: var(--gold); }
 .interest h3 { font-size: clamp(1.8rem, 2.8vw, 2.5rem); position: relative; }
 .interest p { color: var(--muted); max-width: 34ch; position: relative; }
 
 /* ============ Uncharted Waters (Opportunities) ============ */
-.opps { background: linear-gradient(180deg, transparent, rgba(9, 33, 37, 0.5) 35%, rgba(9, 33, 37, 0.5) 65%, transparent); }
+.opps { background: rgba(6, 28, 32, 0.35); }
 .opps::before {
   content: ''; position: absolute; inset: -20% -50%; pointer-events: none; opacity: 0.6;
   background:
@@ -577,7 +569,7 @@ main { position: relative; z-index: 1; }
 .opps__list li:hover .opps__mark { background: var(--gold); border-color: var(--gold); box-shadow: 0 0 12px rgba(244, 185, 66, 0.6); }
 
 /* ============ Final Destination (Contact) ============ */
-.contact { padding-bottom: 7rem; background: radial-gradient(ellipse 50% 40% at 92% 88%, rgba(244, 185, 66, 0.12), transparent 70%); }
+.contact { padding-bottom: 7rem; }
 /* Lighthouse beam sweeping slowly across the last island. */
 .contact::before {
   content: ''; position: absolute; width: 240vmax; height: 240vmax; left: calc(92% - 120vmax); top: calc(88% - 120vmax); pointer-events: none;
@@ -594,7 +586,7 @@ main { position: relative; z-index: 1; }
 }
 .contact__links a::before {
   content: '✦'; position: absolute; left: 1.4rem; top: 50%; translate: 0 -50%; width: 34px; height: 34px; border-radius: 50%; display: grid; place-items: center; font-size: 0.8rem; color: #f3d48c;
-  background: radial-gradient(circle at 35% 30%, #b03a24, #6d1c10); box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.15); transition: transform 0.5s var(--ease);
+  background: #8a2616; box-shadow: inset 0 0 0 3px rgba(0, 0, 0, 0.15); transition: transform 0.5s var(--ease);
 }
 .contact__links a span:last-child { transition: transform 0.5s var(--ease); color: var(--gold); }
 .contact__links a:hover { background: rgba(47, 94, 69, 0.25); color: var(--glow); border-color: var(--gold); }
@@ -661,7 +653,7 @@ main { position: relative; z-index: 1; }
 .relic:hover .relic__card { border-color: var(--gold); transform: translateY(-4px) rotateX(8deg); box-shadow: 0 18px 40px -18px rgba(244, 185, 66, 0.45); }
 .relic__icon {
   grid-row: span 2; width: 46px; height: 46px; padding: 9px; border-radius: 50%; fill: none; stroke: #2b1d0e; stroke-width: 2.4; stroke-linejoin: round; stroke-linecap: round;
-  background: radial-gradient(circle at 35% 30%, #f6d68a, #D6A84F 55%, #8a6224); box-shadow: 0 0 0 1px #f1d28e, 0 0 18px rgba(244, 185, 66, 0.35);
+  background: var(--gold); box-shadow: 0 0 0 1px #f1d28e, 0 0 18px rgba(244, 185, 66, 0.35);
   transition: transform 0.7s var(--ease);
 }
 .relic:hover .relic__icon { transform: rotateY(180deg); }
@@ -682,7 +674,7 @@ main { position: relative; z-index: 1; }
 .is-gated, .is-gated body { overflow: hidden; }
 .gate {
   position: fixed; inset: 0; z-index: 94; display: grid; place-content: center; justify-items: center; gap: 3rem; padding: 2rem;
-  background: radial-gradient(ellipse 60% 45% at 50% 50%, #0a1016, #020406 70%); text-align: center;
+  background: #03070a; text-align: center;
   transition: opacity 1.6s var(--ease), visibility 1.6s;
 }
 .gate.is-leaving { opacity: 0; visibility: hidden; }
@@ -696,10 +688,15 @@ main { position: relative; z-index: 1; }
   opacity: 0; animation: surface 1.6s 2.8s var(--ease) forwards;
 }
 .gate__wait { color: #4c5359; letter-spacing: 0.3em; }
+.gate__hint { margin-top: -2.2rem; font-size: 0.7rem; letter-spacing: 0.25em; text-transform: uppercase; color: #4c5359; opacity: 0; animation: surface 1.6s 3.2s var(--ease) forwards; }
 .gate__enter { color: var(--gold); border: 1px solid rgba(214, 168, 79, 0.35); transition: border-color 0.5s, box-shadow 0.5s, color 0.5s; }
 .gate__enter:hover, .gate__enter:focus-visible { border-color: var(--gold); color: var(--glow); box-shadow: 0 0 40px -6px rgba(244, 185, 66, 0.45); }
 
-/* The visitor's lantern: darkness over the sea, lifted where the pointer is. */
+/* The visitor's lantern: darkness over the sea, lifted where the pointer is. Mostly lifted by day. */
+html[data-weather='sunny'] .world__lantern { opacity: 0.2; }
+html[data-weather='sunset'] .world__lantern { opacity: 0.6; }
+html[data-weather='sunny'] :is(.about__text, .tcard) { background-color: rgba(7, 19, 29, 0.72); } /* see-through panels need backing against a bright day */
+html[data-weather='sunny'] :is(.nav__where, .hero__meta, .hero__kicker, .hero__foot) { text-shadow: 0 1px 10px rgba(2, 6, 10, 0.9); }
 .world__lantern {
   position: absolute; inset: 0; pointer-events: none;
   background: radial-gradient(circle 300px at var(--mx, 50%) var(--my, 45%), rgba(2, 5, 8, 0) 0%, rgba(2, 5, 8, 0.42) 100%);
@@ -733,6 +730,6 @@ main { position: relative; z-index: 1; }
 .finale__hint { font-family: var(--f-display); font-size: 0.68rem; letter-spacing: 0.32em; text-transform: uppercase; color: #4f8a68; }
 
 @media (prefers-reduced-motion: reduce) {
-  .gate__line, .gate__enter, .gate__wait { animation: none; opacity: 1; filter: none; }
+  .gate__line, .gate__enter, .gate__wait, .gate__hint { animation: none; opacity: 1; filter: none; }
   .bottle { animation: none; }
 }

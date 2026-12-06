@@ -4,6 +4,9 @@ let out = null;
 let on = false;
 let stopAmbience = null;
 let noiseBuf = null;
+let weather = { rain: 0, sea: 0.8 }; // set from the weather picker; starts sunny
+let rainGain = null;
+let windGain = null;
 
 const audio = () => {
   if (!ctx) {
@@ -85,6 +88,102 @@ function creak() {
   o.stop(t + 0.9);
 }
 
+// A gull's cry: a quick rise and a long falling "kee-ow", with a rough flutter, called one to three times.
+function gull() {
+  const c = audio();
+  const far = c.createBiquadFilter();
+  far.type = 'lowpass';
+  far.frequency.value = 2400 + Math.random() * 1200; // some gulls further off than others
+  far.connect(out);
+  const calls = 1 + Math.floor(Math.random() * 3);
+  for (let k = 0; k < calls; k++) {
+    const t = c.currentTime + k * (0.32 + Math.random() * 0.1);
+    const base = 1300 + Math.random() * 300;
+    const o = c.createOscillator();
+    o.type = 'triangle';
+    o.frequency.setValueAtTime(base, t);
+    o.frequency.linearRampToValueAtTime(base * 1.5, t + 0.06);
+    o.frequency.exponentialRampToValueAtTime(base * 0.62, t + 0.34);
+    const flutter = c.createOscillator();
+    flutter.frequency.value = 26;
+    const fd = c.createGain();
+    fd.gain.value = 45;
+    flutter.connect(fd).connect(o.frequency);
+    const g = c.createGain();
+    env(g, t, 0.025, 0.04, 0.3);
+    o.connect(g).connect(far);
+    o.start(t); flutter.start(t);
+    o.stop(t + 0.4); flutter.stop(t + 0.4);
+  }
+}
+
+const windLevel = () => 0.6 + 0.4 * weather.sea + 0.3 * weather.rain; // calm days are quiet, storms howl
+
+// Rain: fast, bright noise hissing on the deck and the sea.
+function rainLayer() {
+  const c = audio();
+  const s = c.createBufferSource();
+  s.buffer = noise();
+  s.loop = true;
+  s.playbackRate.value = 4;
+  const f = c.createBiquadFilter();
+  f.type = 'highpass';
+  f.frequency.value = 900;
+  const g = c.createGain();
+  g.gain.value = 0.12 * weather.rain;
+  rainGain = g;
+  s.connect(f).connect(g).connect(out);
+  s.start();
+  return () => { s.stop(); rainGain = null; };
+}
+
+// Thunder: a crack, then a long low rumble, arriving a moment after the flash.
+function thunder() {
+  if (!on) return;
+  const c = audio();
+  const t = c.currentTime + 0.4 + Math.random() * 1.6;
+  const s = c.createBufferSource();
+  s.buffer = noise();
+  const f = c.createBiquadFilter();
+  f.type = 'lowpass';
+  f.frequency.setValueAtTime(900, t);
+  f.frequency.exponentialRampToValueAtTime(90, t + 1.2);
+  const g = c.createGain();
+  env(g, t, 0.9, 0.04, 3.8);
+  s.connect(f).connect(g).connect(out);
+  s.start(t, Math.random() * 2);
+  s.stop(t + 4);
+}
+
+// Wind: noise through a band that slowly sweeps, swelling in gusts.
+function wind() {
+  const c = audio();
+  const s = c.createBufferSource();
+  s.buffer = noise();
+  s.loop = true;
+  s.playbackRate.value = 1.7; // brighter than the surf
+  const f = c.createBiquadFilter();
+  f.type = 'bandpass';
+  f.frequency.value = 650;
+  f.Q.value = 0.9;
+  const sweep = c.createOscillator();
+  sweep.frequency.value = 0.07;
+  const sd = c.createGain();
+  sd.gain.value = 320;
+  sweep.connect(sd).connect(f.frequency);
+  const g = c.createGain();
+  g.gain.value = 0.09 * windLevel();
+  windGain = g;
+  const gust = c.createOscillator();
+  gust.frequency.value = 0.045;
+  const gd = c.createGain();
+  gd.gain.value = 0.045; // below the quietest wind level, so the gain never swings negative
+  gust.connect(gd).connect(g.gain);
+  s.connect(f).connect(g).connect(out);
+  [s, sweep, gust].forEach((n) => n.start());
+  return () => [s, sweep, gust].forEach((n) => n.stop());
+}
+
 function startAmbience() {
   const c = audio();
   const s = c.createBufferSource();
@@ -104,8 +203,12 @@ function startAmbience() {
   s.connect(f).connect(g).connect(out);
   s.start();
   lfo.start();
+  const stopWind = wind();
+  const stopRain = rainLayer();
   const timer = setInterval(() => Math.random() < 0.6 && creak(), 5000);
-  stopAmbience = () => { s.stop(); lfo.stop(); clearInterval(timer); };
+  const gulls = setInterval(() => Math.random() < 0.5 && gull(), 4300);
+  setTimeout(gull, 1500);
+  stopAmbience = () => { s.stop(); lfo.stop(); stopWind(); stopRain(); windGain = null; clearInterval(timer); clearInterval(gulls); };
 }
 
 const supported = () => !!(window.AudioContext || window.webkitAudioContext);
@@ -117,6 +220,7 @@ export const sound = {
     on = !on;
     if (on) { audio().resume(); startAmbience(); creak(); }
     else { stopAmbience?.(); stopAmbience = null; }
+    window.dispatchEvent(new Event('soundchange'));
     return on;
   },
   tick() { if (!on) return; tone(1900, 0, 0.04, 'square', 0.035); tone(1250, 0.05, 0.05, 'square', 0.03); },
@@ -126,6 +230,13 @@ export const sound = {
     if (!on) return;
     hiss(0, 0.5, 300, 1400, 0.25, 4);
     [1319, 1568, 2093, 2637].forEach((f, i) => tone(f, 0.35 + i * 0.07, 0.8, 'sine', 0.05));
+  },
+  thunder,
+  setWeather(rain, sea) {
+    weather = { rain, sea };
+    if (!ctx) return;
+    rainGain?.gain.setTargetAtTime(0.12 * rain, ctx.currentTime, 1.5);
+    windGain?.gain.setTargetAtTime(0.09 * windLevel(), ctx.currentTime, 1.5);
   },
   whoosh() { if (!on) return; hiss(0, 1.1, 250, 900, 0.35, 0.7); },
 };
