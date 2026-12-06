@@ -42,6 +42,18 @@ export function groundY(x, z) {
   return h + (0.3 - h) * sstep(11, 7, Math.hypot(x - COVE[0], z - COVE[1]));
 }
 
+// Where the island's landmarks stand, in island coordinates [x, y, z] (y: a little above the ground).
+const on = (x, z, lift) => [x, groundY(x, z) + lift, z];
+const CAVE = [-23.6, 34.9]; // the treasure cave: the third cave mouth along the front cliffs
+const PLACE_AT = {
+  cabin: on(-32, 12, 5),
+  library: [TEMPLE[0], TEMPLE_Y + 9, TEMPLE[1]],
+  training: on(27, 14, 4),
+  cave: [CAVE[0], 7, CAVE[1]],
+  camp: on(-6, 30, 4),
+  lighthouse: on(33, 16, 13),
+};
+
 const terrainGeo = () => {
   const g = new THREE.PlaneGeometry(R * 2.6, R * 2.6, 150, 150).rotateX(-Math.PI / 2);
   const p = g.attributes.position;
@@ -121,10 +133,11 @@ const treeGeo = () => mergeGeometries([
   new THREE.IcosahedronGeometry(1.3, 0).scale(1, 0.8, 1).translate(0.8, 5.6, 0.4),
 ]);
 
-export default function ForgottenIsle({ glowTex, life, approach, small, children }) {
+export default function ForgottenIsle({ glowTex, life, approach, small, far = ISLE_FAR, near = ISLE_NEAR, children }) {
   const root = useRef(null);
   const fogs = useRef(null);
   const birds = useRef(null);
+  const fire = useRef(null);
 
   const s = useMemo(() => {
     const leaves = new THREE.MeshStandardMaterial({ color: '#ffffff', roughness: 1, flatShading: true });
@@ -145,6 +158,7 @@ export default function ForgottenIsle({ glowTex, life, approach, small, children
       const slope = Math.hypot(groundY(x + 1, z) - groundY(x - 1, z), groundY(x, z + 1) - groundY(x, z - 1)) / 2;
       if (y < 3 || y > 62 || slope > 1.4) continue;
       if (Math.hypot(x - TEMPLE[0], z - TEMPLE[1]) < 9 || Math.hypot(x - COVE[0], z - COVE[1]) < 12) continue;
+      if (['cabin', 'training', 'camp', 'lighthouse'].some((k) => Math.hypot(x - PLACE_AT[k][0], z - PLACE_AT[k][2]) < 6)) continue; // clearings
       spots.push([x, y, z]);
     }
     const trees = new THREE.InstancedMesh(treeGeo(), leaves, spots.length);
@@ -161,8 +175,8 @@ export default function ForgottenIsle({ glowTex, life, approach, small, children
     const lip = [COVE[0] - toC.x * 10.5, COVE[1] - toC.y * 10.5];
 
     // Caves: dark mouths at the foot of the front cliffs, one with a faint light deep inside.
-    const caves = [0.95, 1.25, 2.1, 2.4].map((a) => {
-      const x = Math.cos(a) * R * 0.97, z = Math.sin(a) * R * 0.97 / 1.15;
+    const caves = [[0.95], [1.25], CAVE, [2.4]].map(([a, cz]) => {
+      const x = cz === undefined ? Math.cos(a) * R * 0.97 : a, z = cz ?? Math.sin(a) * R * 0.97 / 1.15;
       return [x, z, Math.atan2(x, z)];
     });
 
@@ -181,6 +195,9 @@ export default function ForgottenIsle({ glowTex, life, approach, small, children
       cave: new THREE.MeshBasicMaterial({ color: '#020304' }),
       lagoon: new THREE.MeshStandardMaterial({ color: '#0b1d22', roughness: 0.12, metalness: 0.6 }),
       bird: new THREE.MeshBasicMaterial({ color: '#06090b', side: THREE.DoubleSide }),
+      wood: new THREE.MeshStandardMaterial({ color: '#3b2c1f', roughness: 0.95 }),
+      canvas: new THREE.MeshStandardMaterial({ color: '#5a5040', roughness: 1, flatShading: true }),
+      lamp: new THREE.MeshBasicMaterial({ color: '#f2b05a' }),
       wing: new THREE.BufferGeometry().setAttribute('position', new THREE.Float32BufferAttribute([0, 0, 0.3, 0, 0, -0.25, 1.3, 0.05, 0], 3)),
       fogMat: new THREE.SpriteMaterial({ map: glowTex, color: PAL.mist, opacity: 0.28, transparent: true, depthWrite: false }),
     };
@@ -189,8 +206,11 @@ export default function ForgottenIsle({ glowTex, life, approach, small, children
   useFrame(() => {
     const t = life.value;
     // The approach: the island draws nearer as the visitor scrolls through the landfall.
-    const a = approach.value, e = a * a * (3 - 2 * a), d = ISLE_FAR - (ISLE_FAR - ISLE_NEAR) * e;
+    const a = approach.value, e = a * a * (3 - 2 * a), d = far - (far - near) * e;
     root.current.position.set(BOW.x * d, 0, BOW.y * d);
+    const flick = 0.75 + 0.25 * Math.sin(t * 13) * Math.sin(t * 7.3 + 1);
+    fire.current.children[0].material.opacity = 0.7 * flick; // the camp fire
+    fire.current.children[1].intensity = 30 * flick;
     fogs.current.children.forEach((f, i) => {
       const b = s.banks[i];
       f.position.set(b.x + Math.sin(t * 0.04 + i) * 8, b.y + Math.sin(t * 0.1 + i * 2) * 1.5, b.z + Math.cos(t * 0.03 + i) * 4);
@@ -251,10 +271,53 @@ export default function ForgottenIsle({ glowTex, life, approach, small, children
         <mesh key={i} material={s.stone} position={[x, 4, z]} rotation={[0.05 * (i ? -1 : 1), 0, 0.06]}><boxGeometry args={[1.6, 11, 1.6]} /></mesh>
       ))}
       <mesh material={s.stone} position={[9, 0.6, 48]} rotation={[0.2, 0.3, 0.12]}><boxGeometry args={[10, 1.2, 1.4]} /></mesh>
+      {/* The training ground: a ring of standing stones round a yard of practice posts. */}
       {Array.from({ length: 8 }, (_, i) => {
-        const a = (i / 8) * Math.PI * 2, x = -28 + Math.cos(a) * 4.5, z = 24 + Math.sin(a) * 4.5, h = 3 + (i % 3) * 0.8;
+        const a = (i / 8) * Math.PI * 2, x = PLACE_AT.training[0] + Math.cos(a) * 5, z = PLACE_AT.training[2] + Math.sin(a) * 5, h = 3 + (i % 3) * 0.8;
         return <mesh key={i} material={s.stone} position={[x, groundY(x, z) + h / 2 - 0.3, z]} rotation={[0.08 * Math.sin(i * 3), a, 0.1 * Math.cos(i * 5)]}><boxGeometry args={[0.9, h, 0.6]} /></mesh>;
       })}
+
+      {[[-1.6, -0.8], [1.4, 0.6], [0, 1.9]].map(([dx, dz], i) => {
+        const x = PLACE_AT.training[0] + dx, z = PLACE_AT.training[2] + dz, y = groundY(x, z);
+        return (
+          <group key={`p${i}`} position={[x, y, z]} rotation={[0, i * 1.1, 0]}>
+            <mesh material={s.wood} position={[0, 1.1, 0]}><cylinderGeometry args={[0.12, 0.15, 2.2, 6]} /></mesh>
+            <mesh material={s.wood} position={[0, 1.6, 0]} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[0.07, 0.07, 1.4, 5]} /></mesh>
+            {i === 2 && <mesh material={s.canvas} position={[0, 1.2, 0.18]}><cylinderGeometry args={[0.55, 0.55, 0.12, 14]} /></mesh>}
+          </group>
+        );
+      })}
+
+      {/* The cabin: a weathered hut in the forest, a lamp burning in the window. */}
+      <group position={[PLACE_AT.cabin[0], PLACE_AT.cabin[1] - 5.3, PLACE_AT.cabin[2]]} rotation={[0, 0.3, 0]}>
+        <mesh material={s.wood} position={[0, 1.5, 0]}><boxGeometry args={[5, 3, 4]} /></mesh>
+        {[1, -1].map((sd) => <mesh key={sd} material={s.wood} position={[0, 3.55, sd * 1.05]} rotation={[sd * 0.62, 0, 0]}><boxGeometry args={[5.6, 0.18, 2.7]} /></mesh>)}
+        <mesh material={s.stone} position={[1.6, 3.9, -0.6]}><boxGeometry args={[0.6, 1.8, 0.6]} /></mesh>
+        <mesh material={s.cave} position={[-1, 1, 2.01]}><planeGeometry args={[0.9, 1.9]} /></mesh>
+        <mesh material={s.lamp} position={[1, 1.7, 2.01]}><planeGeometry args={[0.8, 0.7]} /></mesh>
+        <sprite position={[1, 1.7, 2.3]} scale={3}><spriteMaterial map={glowTex} color="#f2b05a" opacity={0.6} {...glow} /></sprite>
+        <pointLight position={[1, 1.8, 3]} color="#f2b05a" intensity={14} distance={14} decay={1.6} />
+      </group>
+
+      {/* The explorer's camp: two tents, crates and a fire on the cliff top. */}
+      <group position={[PLACE_AT.camp[0], PLACE_AT.camp[1] - 4.3, PLACE_AT.camp[2]]}>
+        {[[-2.4, -1, 0.5], [2.2, -1.4, -0.4]].map(([x, z, r], i) => (
+          <mesh key={i} material={s.canvas} position={[x, 1.2, z]} rotation={[0, Math.PI / 4 + r, 0]}><coneGeometry args={[1.9, 2.5, 4]} /></mesh>
+        ))}
+        {[[0.6, 2.2], [1.3, 2.6]].map(([x, z], i) => <mesh key={i} material={s.wood} position={[x + 1.5, 0.35 + i * 0.1, z]} rotation={[0, i, 0]}><boxGeometry args={[0.8, 0.7, 0.7]} /></mesh>)}
+        {[0, 1.1, 2.2].map((a) => <mesh key={a} material={s.wood} position={[0, 0.15, 1.2]} rotation={[0, a, Math.PI / 2]}><cylinderGeometry args={[0.09, 0.09, 1.3, 5]} /></mesh>)}
+        <group ref={fire} position={[0, 0.7, 1.2]}>
+          <sprite scale={[2.4, 3, 1]}><spriteMaterial map={glowTex} color="#ff9a4a" opacity={0.7} {...glow} /></sprite>
+          <pointLight color="#ff9a4a" intensity={30} distance={18} decay={1.6} />
+        </group>
+      </group>
+
+      {/* The treasure cave's hoard, glinting deep inside its mouth. */}
+      <group position={[CAVE[0], 0.6, CAVE[1]]} rotation={[0, Math.atan2(CAVE[0], CAVE[1]), 0]}>
+        <mesh material={s.gold} position={[0, 0.3, -0.6]}><coneGeometry args={[1.1, 0.8, 7]} /></mesh>
+        <sprite position={[0, 1.2, -0.2]} scale={6}><spriteMaterial map={glowTex} color="#d6a84f" opacity={0.75} {...glow} /></sprite>
+        <pointLight position={[0, 1.5, 1.5]} color="#d6a84f" intensity={20} distance={16} decay={1.6} />
+      </group>
 
       {s.caves.map(([x, z, rot], i) => (
         <group key={i} position={[x, 0.2, z]} rotation={[0, rot, 0]}>

@@ -9,13 +9,19 @@ const relics = [
   <g key="scroll"><path d="M12 10h22a4 4 0 0 1 0 8H16v18a4 4 0 0 1-8 0V14a4 4 0 0 1 4-4Z M18 24h12 M18 30h10" /></g>,
 ];
 
-export default function Journey() {
+const LEARNING = new Set(['Workshops', 'Sessions']);
+
+// part: show one piece only (the expedition splits this section across islands): learning | experience | skills.
+export default function Journey({ part }) {
+  const all = !part;
+  const entries = journey.filter((j) => all || (part === 'learning') === LEARNING.has(j.kind));
   return (
     <section id="journey" className="section journey">
       <div className="wrap">
         <IslandTitle id="journey" />
-        <h2 className="h2" data-split>Learning by showing up, again and again.</h2>
+        {(all || part === 'experience') && <h2 className="h2" data-split>Learning by showing up, again and again.</h2>}
 
+        {(all || part === 'experience') && (
         <dl className="stats" data-stagger>
           {stats.map((s) => (
             <div key={s.label} className="stat">
@@ -24,9 +30,11 @@ export default function Journey() {
             </div>
           ))}
         </dl>
+        )}
 
+        {part !== 'skills' && (
         <ol className="timeline" data-draw>
-          {journey.map((j, i) => (
+          {entries.map((j, i) => (
             <li key={j.title} className="timeline__item" data-reveal>
               <span className="timeline__dot" aria-hidden="true" />
               <details className="tcard">
@@ -43,7 +51,9 @@ export default function Journey() {
             </li>
           ))}
         </ol>
+        )}
 
+        {(all || part === 'skills') && (
         <div className="haul">
           <div className="haul__head">
             <h3 className="haul__title" data-reveal>Collected along the way</h3>
@@ -61,6 +71,7 @@ export default function Journey() {
             ))}
           </ul>
         </div>
+        )}
       </div>
     </section>
   );

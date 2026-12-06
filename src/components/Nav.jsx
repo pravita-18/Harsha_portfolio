@@ -56,7 +56,7 @@ const GLYPHS = {
 
 // The chart of the seven islands. Choosing one glides the ship marker there, then the chart closes
 // and the 3D ship sets sail (explore-go). Tells the 3D world when it opens and closes (explore-map).
-function WorldMap({ open, onClose }) {
+export function WorldMap({ open, onClose }) {
   const ref = useRef(null);
   const [portrait, setPortrait] = useState(() => window.matchMedia('(max-width: 700px)').matches);
   const [here, setHere] = useState('start'); // where the ship is: 'start' or an island id
@@ -167,7 +167,7 @@ function WorldMap({ open, onClose }) {
   );
 }
 
-const WEATHERS = [['tropical', 'Tropical day'], ['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
+const WEATHERS = [['tropical', 'Tropical day'], ['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['night', 'Moonlit night'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
 
 export default function Nav() {
   const [active, setActive] = useState('home');

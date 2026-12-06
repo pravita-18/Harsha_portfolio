@@ -59,6 +59,13 @@ export const lanes = [
   ['knowledge', 'achievements'], ['achievements', 'abilities'],
 ];
 
+export const hasWebGL = () => {
+  try {
+    const c = document.createElement('canvas');
+    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
+  } catch { return false; }
+};
+
 export const isle = (id) => islands.find((i) => i.id === id);
 export const exploreIsle = (id) => isles.find((i) => i.id === id);
 

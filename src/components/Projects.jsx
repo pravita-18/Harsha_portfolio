@@ -154,7 +154,8 @@ function Detail({ p, onClose }) {
   );
 }
 
-export default function Projects() {
+// pin: false shows the cards as a plain grid (inside the expedition's reveal, which scrolls on its own).
+export default function Projects({ pin = true }) {
   const root = useRef(null);
   const track = useRef(null);
   const [open, setOpen] = useState(null);
@@ -162,7 +163,7 @@ export default function Projects() {
   useEffect(() => {
     const mm = gsap.matchMedia();
     // Horizontal pinned scroll on wide screens with motion allowed; plain stacked grid otherwise.
-    mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
+    if (pin) mm.add('(min-width: 1024px) and (prefers-reduced-motion: no-preference)', () => {
       const distance = () => track.current.scrollWidth - window.innerWidth + 64;
       gsap.to(track.current, {
         x: () => -distance(),
@@ -178,7 +179,7 @@ export default function Projects() {
       });
     });
     return () => mm.revert();
-  }, []);
+  }, [pin]);
 
   return (
     <section id="projects" className="section projects" ref={root}>

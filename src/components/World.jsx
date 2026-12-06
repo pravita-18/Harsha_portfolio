@@ -2,17 +2,10 @@ import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
 import { createWorld, C, WEATHER, HEADING } from './worldScene.js';
-import { islands, isles, exploreIsle } from '../world.jsx';
+import { islands, isles, exploreIsle, hasWebGL } from '../world.jsx';
 import { gsap, reducedMotion } from '../motion.js';
 import { sound } from '../sound.js';
-import ForgottenIsle, { BOW, ISLE_FAR, ISLE_NEAR } from './ForgottenIsle.jsx';
-
-const hasWebGL = () => {
-  try {
-    const c = document.createElement('canvas');
-    return !!(window.WebGLRenderingContext && (c.getContext('webgl2') || c.getContext('webgl')));
-  } catch { return false; }
-};
+import ForgottenIsle, { BOW } from './ForgottenIsle.jsx';
 
 const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const deg = THREE.MathUtils.degToRad;
@@ -97,17 +90,26 @@ export function planRoute(from, dest, home) {
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // The Forgotten Isle draws nearer through its stage (approach), and the sky turns to moonlit night round it (mystic).
 const uApproach = { value: 0 };
+
+// The expedition (the default experience): phase ocean | voyage | sea | sailing | island, set by 'trip' events from
+// Expedition.jsx. It opens far out on the empty sea; the crossing (uTrip 0..1) sails the ship in to the seven islands,
+// then the chart and the island labels send it on (the same sailing as the classic page's explore mode).
+const trip = { phase: 'ocean' };
+const uTrip = { value: 0 };
+const CROSSING = 300; // how far out the voyage begins, on the open-sea side of the islands
+const INBOUND = Math.PI / 2; // heading on the crossing: bow toward the islands
+const crossAt = { x: 0, z: 0 };
 const mysticAt = (stage) => clamp01(1.4 - Math.abs(stage - stageOf('landfall')) * 1.6);
 const near = (i, spread = 1.1) => clamp01(1 - Math.abs(voyage.stage - i) / spread);
 const stageOf = (id) => islands.findIndex((i) => i.id === id);
 
-function Voyage({ still, small, onReady, scrim, entered }) {
+function Voyage({ still, small, onReady, scrim, entered, experience }) {
   const { scene, gl, size, invalidate } = useThree();
   // The scattered archipelago keeps clear of the seven islands (placed around the wide-screen ship spot).
   const world = useMemo(() => createWorld(scene, {
     small, pixelRatio: gl.getPixelRatio(), clear: [
       ...isles.map((i) => [4.6 + i.at[0], i.at[1], i.r + 14]),
-      ...[ISLE_NEAR, (ISLE_NEAR + ISLE_FAR) / 2, ISLE_FAR].map((d) => [4.6 + BOW.x * d, BOW.y * d, 80]), // the Forgotten Isle's approach
+      ...[70, 130, 190, 250, 310, 370].map((d) => [4.6 + BOW.x * d, BOW.y * d, 80]), // the Forgotten Isle's approach
     ],
   }), [scene, gl, small]);
   useEffect(() => () => world.dispose(), [world]);
@@ -144,7 +146,8 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   const bell = useRef(0);
 
   // The weather picked in the nav; the scene eases into it.
-  const weather = useRef('tropical');
+  const weather = useRef(experience ? 'night' : 'tropical');
+  const snapped = useRef(false); // the first frame takes the weather at once, not easing in from the default
   useEffect(() => {
     const pick = (e) => {
       weather.current = e.detail;
@@ -202,7 +205,7 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     const go = (e) => {
       const dest = exploreIsle(e.detail);
       if (!dest) return;
-      if (sail.mode === 'off') Object.assign(sail, { x: ship.x, z: ship.z, heading: HEADING });
+      if (sail.mode === 'off' && !experience) Object.assign(sail, { x: ship.x, z: ship.z, heading: HEADING });
       Object.assign(sail, { mode: 'sail', dest, t: still ? 1 : 0, ...planRoute(sail, dest, ship) });
       invalidate();
     };
@@ -216,7 +219,30 @@ function Voyage({ still, small, onReady, scrim, entered }) {
       window.removeEventListener('explore-exit', exit);
       window.removeEventListener('explore-map', map);
     };
-  }, [ship.x, ship.z, still, invalidate]);
+  }, [ship.x, ship.z, still, invalidate, experience]);
+  // Expedition events: setting sail runs the crossing; asking for the open sea mid-crossing skips to its end.
+  useEffect(() => {
+    if (!experience) return undefined;
+    let tw = null;
+    const arrive = () => {
+      Object.assign(sail, { x: ship.x, z: ship.z, heading: INBOUND }); // anchored among the islands, ready to sail on
+      trip.phase = 'sea';
+      invalidate();
+      window.dispatchEvent(new Event('trip-arrived'));
+    };
+    const on = (e) => {
+      const { phase } = e.detail;
+      if (phase === 'voyage') {
+        if (still) { uTrip.value = 1; queueMicrotask(arrive); } else tw = gsap.to(uTrip, { value: 1, duration: 16, ease: 'power1.inOut', onComplete: arrive });
+      }
+      if (phase === 'sea' && tw?.isActive()) tw.progress(1);
+      trip.phase = phase;
+      invalidate();
+    };
+    window.addEventListener('trip', on);
+    return () => { window.removeEventListener('trip', on); tw?.kill(); };
+  }, [experience, still, invalidate, ship.x, ship.z]);
+
   const camPos = useMemo(() => new THREE.Vector3(), []);
   const camLook = useMemo(() => new THREE.Vector3(), []);
   const want = useMemo(() => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), f: new THREE.Vector3(), s: new THREE.Vector3(), u: new THREE.Vector3(), p: new V2() }), []);
@@ -231,6 +257,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
       queueMicrotask(onReady);
     }
 
+    if (experience) {
+      if (trip.phase === 'sailing' || trip.phase === 'island') exploreFrame(state.camera, dt);
+      else expeditionFrame(state.camera, dt);
+      return;
+    }
     if (sail.mode !== 'off') {
       exploreFrame(state.camera, dt);
       return;
@@ -286,6 +317,60 @@ function Voyage({ still, small, onReady, scrim, entered }) {
       el.style.opacity = s;
     }
   });
+
+  // One frame of the expedition before and between islands: each phase sets where the camera wants to be and it
+  // glides there, so every change of phase is a smooth camera move. Over the open sea the island labels follow it.
+  function expeditionFrame(cam, dt) {
+    const now = t.current, out = 1 - voyage.intro, { phase } = trip;
+    const p = uTrip.value, e = p * p * (3 - 2 * p);
+    // The ship: far out on the open sea, sailing in on the crossing, then wherever it last dropped anchor.
+    const at = phase === 'sea' ? sail : Object.assign(crossAt, { x: ship.x, z: ship.z + CROSSING * (1 - e) });
+    const heading = phase === 'sea' ? sail.heading : INBOUND;
+    const S = want.s.set(at.x, 0, at.z);
+    const B = want.f.set(Math.cos(heading), 0, -Math.sin(heading)), side = want.u.set(-B.z, 0, B.x); // bow, and to its right
+    const P = want.pos, L = want.look;
+    if (phase === 'ocean') {
+      // Circling the ship slowly, low over the waves; the opening pulls in from far out (intro).
+      const a = now * 0.035 + 0.6, d = 19 + out * 45;
+      P.set(S.x + Math.sin(a) * d, 3.5 + Math.sin(now * 0.07) * 0.6 + out * 16, S.z + Math.cos(a) * d);
+      L.copy(S).setY(4.5);
+    } else if (phase === 'voyage') {
+      // Following: from off the beam round behind the stern, rising, as the islands come out of the fog ahead.
+      const th = THREE.MathUtils.lerp(1.3, 0.35, e), d = THREE.MathUtils.lerp(20, 30, p);
+      P.copy(S).addScaledVector(B, -Math.cos(th) * d).addScaledVector(side, Math.sin(th) * d).setY(THREE.MathUtils.lerp(4, 11, p));
+      L.copy(S).addScaledVector(B, 18 + 50 * p).setY(4 + 14 * p);
+    } else {
+      // The open sea: the whole archipelago from high over the water; narrow screens stand further back.
+      const extra = Math.max(0, 1.5 - size.width / size.height) * 120;
+      const C = tmp.a.set(ship.x, 0, ship.z - 40);
+      P.copy(C).add(tmp.b.set(Math.sin(now * 0.03) * 8, 58 + extra * 0.45, 88 + extra));
+      L.copy(C).setY(2);
+    }
+    if (!camPos.lengthSq()) { camPos.copy(P); camLook.copy(L); } // first frame: start there
+    const fov = mid ? 42 : 55; // phones: a wider lens, so the islands fit a portrait screen
+    if (cam.fov !== fov) { cam.fov = fov; cam.updateProjectionMatrix(); }
+    const k = still ? 1 : 1 - Math.exp(-dt * (phase === 'voyage' ? 0.9 : 1.3));
+    camPos.lerp(P, k);
+    camLook.lerp(L, k);
+    cam.position.copy(camPos);
+    cam.lookAt(camLook);
+
+    gl.toneMappingExposure = 1.2 * clamp01(voyage.intro / 0.3);
+    voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
+    world.update(now, dt, cam, {
+      shipAt: at, heading, speed: phase === 'voyage' ? 1 + 2 * Math.sin(Math.PI * p) : 1, glow: voyage.glow,
+      weather: weather.current, snap: still || !snapped.current, onLightning: sound.thunder,
+    });
+    snapped.current = true;
+
+    if (phase !== 'sea') return;
+    document.querySelectorAll('[data-isle]').forEach((el) => {
+      const i = exploreIsle(el.dataset.isle);
+      const v = tmp.b.set(ship.x + i.at[0], (i.top ?? 6) + 6, ship.z + i.at[1]).project(cam);
+      el.style.transform = `translate(${(v.x * 0.5 + 0.5) * size.width}px, ${(-v.y * 0.5 + 0.5) * size.height}px)`;
+      el.style.visibility = v.z < 1 ? '' : 'hidden';
+    });
+  }
 
   // One frame while exploring: sail the route, then let the camera glide after the ship.
   function exploreFrame(cam, dt) {
@@ -377,11 +462,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
           <Lighthouse position={[0, 12, 0]} glowTex={world.glowTex} still={still} stage="goals" bare />
         </group>
         <Harbour position={AT.final} glowTex={world.glowTex} />
-        <ForgottenIsle glowTex={world.glowTex} life={uLife} approach={uApproach} small={small}>
+        {!experience && <ForgottenIsle glowTex={world.glowTex} life={uLife} approach={uApproach} small={small}>
           {/* fireflies round the temple and over the lagoon */}
           <Motes position={[-12, 23, 10]} spread={[15, 9, 15]} count={small ? 40 : 80} color="#c9a55a" size={3} />
           <Motes position={[13, 0.5, 38]} spread={[9, 8, 8]} count={small ? 20 : 40} color="#9fc1b4" size={2.5} />
-        </ForgottenIsle>
+        </ForgottenIsle>}
         <SkyLanterns position={LANTERNS} glowTex={world.glowTex} still={still} />
       </group>
     </>
@@ -528,7 +613,7 @@ function Land({ size }) {
 const uLife = { value: 0 };
 // 1 in the daylight weathers: the shallows become a turquoise lagoon instead of a glow.
 const uDay = { value: 1 };
-const DAY = new Set(['tropical', 'sunny']);
+const DAY = new Set(['tropical', 'sunny', 'cloudy']);
 const TEAL = '#7ff0e0', GOLD = C.glow;
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 
@@ -1068,7 +1153,7 @@ function SkyLanterns({ position, glowTex, still }) {
   );
 }
 
-export default function World({ onReady, entered }) {
+export default function World({ onReady, entered, experience = false }) {
   const scrim = useRef(null);
   const lantern = useRef(null);
   const webgl = useMemo(hasWebGL, []);
@@ -1101,7 +1186,7 @@ export default function World({ onReady, entered }) {
           eventSource={document.getElementById('root')}
           eventPrefix="client"
         >
-          <Voyage still={still} small={small} onReady={onReady} scrim={scrim} entered={entered} />
+          <Voyage still={still} small={small} onReady={onReady} scrim={scrim} entered={entered} experience={experience} />
         </Canvas>
       ) : (
         <div className="world__fallback" />

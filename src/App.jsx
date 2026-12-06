@@ -14,7 +14,8 @@ import Opportunities from './components/Opportunities.jsx';
 import Contact from './components/Contact.jsx';
 import Secrets from './components/Secrets.jsx';
 import Explore from './components/Explore.jsx';
-import { ShipIcon } from './world.jsx';
+import Expedition from './components/Expedition.jsx';
+import { ShipIcon, hasWebGL } from './world.jsx';
 
 // Three.js + React Three Fiber load in their own chunk, after the page itself.
 const World = lazy(() => import('./components/World.jsx'));
@@ -27,7 +28,38 @@ class WorldBoundary extends Component {
   render() { return this.state.failed ? <div className="world" aria-hidden="true"><div className="world__fallback" /></div> : this.props.children; }
 }
 
+// The expedition is the experience; the classic scrolling page is kept for browsers without WebGL (and at ?classic).
+const classic = !hasWebGL() || new URLSearchParams(window.location.search).has('classic');
+
 export default function App() {
+  return classic ? <Classic /> : <Explorer />;
+}
+
+// Open on the unknown ocean, cross to the island, explore it: no page to scroll, nothing personal until it's found.
+function Explorer() {
+  const [ready, setReady] = useState(false);
+  const onReady = useCallback(() => setReady(true), []);
+  useEffect(() => {
+    const t = setTimeout(onReady, 8000); // never leave someone stuck in the fog
+    document.documentElement.classList.add('is-expedition');
+    return () => clearTimeout(t);
+  }, [onReady]);
+  useEffect(() => { if (ready) document.documentElement.classList.add('world-ready'); }, [ready]);
+
+  return (
+    <>
+      {/* Without the 3D world there is no island to reach: fall back to the classic page. */}
+      <WorldBoundary onFail={() => window.location.replace('?classic')}>
+        <Suspense fallback={null}><World onReady={onReady} entered experience /></Suspense>
+      </WorldBoundary>
+      <Secrets />
+      <Cursor />
+      <Expedition ready={ready} />
+    </>
+  );
+}
+
+function Classic() {
   const mainRef = useRef(null);
   const [ready, setReady] = useState(false);
   const onReady = useCallback(() => setReady(true), []);

@@ -82,6 +82,16 @@ export const WEATHER = {
     ...NIGHT, zenith: '#2a74c6', horizon: '#9ccbe6', moonGlow: '#fff1c4', moon: '#fffbea', deep: '#16667a', hemi: '#b8dcea', key: '#fff3dc', cloud: '#ffffff', glint: '#fff6d8', mist: '#cfe6ea',
     dir: [-0.1, 0.38, -1], discCos: 0.9986, stars: 0, fogNear: 60, fogFar: 260, mistA: 0.12, clouds: 0.3, deck: 1, sea: 0.8, keyI: 4, hemiI: 3, night: 0,
   },
+  // Overcast: a low grey deck over the whole sky, soft shadowless light, a slate sea.
+  cloudy: {
+    ...NIGHT, zenith: '#5d6c78', horizon: '#a9b5bb', moonGlow: '#dfe4e6', moon: '#eef1f2', deep: '#244650', hemi: '#b9c4c9', key: '#d9dee0', cloud: '#c3cbd0', glint: '#cfd8dc', mist: '#b8c4c8',
+    dir: [-0.1, 0.5, -1], disc: 0, stars: 0, fogNear: 40, fogFar: 230, mistA: 0.25, clouds: 1.1, deck: 1, sea: 1, keyI: 2, hemiI: 2.8, night: 0, dead: 0, land: '#cdb789', stack: '#5a5045',
+  },
+  // First light: the sun just clear of the sea, rose and gold under a sky still holding the night.
+  sunrise: {
+    ...NIGHT, zenith: '#2a3c6e', horizon: '#f2b48a', moonGlow: '#ffd2a0', moon: '#fff0d8', deep: '#1f3a52', hemi: '#8a7a8e', key: '#ffc89a', cloud: '#e9b8a8', glint: '#ffd7a8', mist: '#e8c2b0',
+    dir: [0.12, 0.1, -1], discCos: 0.995, stars: 0.1, fogNear: 50, fogFar: 250, mistA: 0.22, clouds: 0.6, deck: 0.5, sea: 0.8, keyI: 2.8, hemiI: 1.6, night: 0, dead: 0, land: '#cdb789', stack: '#5a5045',
+  },
   sunset: {
     ...NIGHT, zenith: '#141a46', horizon: '#e07a48', moonGlow: '#ff8f45', moon: '#ff9a4a', deep: '#14182a', hemi: '#6a4a5e', key: '#ffae6a', cloud: '#2b1a2a', glint: '#ffb066', mist: '#7a4a5a',
     dir: [-0.02, 0.13, -1], discCos: 0.995, stars: 0.2, fogNear: 40, fogFar: 230, mistA: 0.25, clouds: 0.9, deck: 0.5, sea: 0.9, keyI: 2.6, hemiI: 1.2, night: 0,
@@ -106,8 +116,11 @@ const DAWN = { zenith: '#04102a', horizon: '#0f3a44', moonGlow: '#a3ecf3', moon:
 // charcoal sea, the moon hanging over the island ahead of the bow. Only the keys listed here are blended.
 const MYSTIC = {
   zenith: '#02050c', horizon: '#0e1d27', moonGlow: '#7f9cad', moon: '#e2ebee', deep: '#030d14', hemi: '#1d3a46', key: '#a9c2d2', cloud: '#0a131a', glint: '#a9bfc8', mist: '#25363e',
-  dir: [0.1, 0.45, 0.9], disc: 1, discCos: 0.9965, stars: 0.75, fogNear: 50, fogFar: 380, mistA: 0.42, clouds: 0.7, deck: 0.25, keyI: 2.8, hemiI: 1.8, night: 1, dead: 1, land: '#0a161c', stack: '#04080a',
+  dir: [0.1, 0.45, 0.9], disc: 1, discCos: 0.9965, stars: 0.75, fogNear: 50, fogFar: 380, mistA: 0.42, clouds: 0.7, deck: 0.25, keyI: 3.4, hemiI: 2.6, night: 1, dead: 1, land: '#0a161c', stack: '#04080a',
 };
+
+// The moonlit night the expedition opens on, also offered as a weather.
+WEATHER.night = { ...NIGHT, ...MYSTIC };
 
 // Builds the sea, sky and ship into `scene` (owned by React Three Fiber). The caller drives the camera.
 // The way the ship faces when it is not sailing anywhere: bow toward the viewer's left.
@@ -549,10 +562,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   let flash = 0;
 
   // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
-  // mystic 0..1 turns any weather to the Forgotten Isle's moonlit night,
+  // mystic 0..1 turns any weather to the Forgotten Isle's moonlit night, speed: how fast the sea runs past the hull,
   // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
   // over a few seconds (at once with snap). onLightning: called when lightning strikes.
-  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, mystic = 0, glow = 0, weather = 'tropical', snap = false, onLightning }) {
+  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, mystic = 0, speed = 1, glow = 0, weather = 'tropical', snap = false, onLightning }) {
     U.uTime.value = t;
 
     const goal = targets[weather] || targets.tropical;
@@ -578,7 +591,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     side.set(-fwd.z, 0, fwd.x);
     // Under way: the sea flows back past the hull at a slow walking pace, so the ship makes headway
     // while staying where every camera shot expects it. Summed frame by frame, so turning doesn't jump it.
-    if (!snap) U.uFlow.value.addScaledVector(flowStep.set(fwd.x, fwd.z), dt * SPEED);
+    if (!snap) U.uFlow.value.addScaledVector(flowStep.set(fwd.x, fwd.z), dt * SPEED * speed);
     const fx = U.uFlow.value.x, fz = U.uFlow.value.y;
     const at = (v, k) => swell(sx + v.x * k + fx, sz + v.z * k + fz, t, V.sea);
     ship.position.set(sx, swell(sx + fx, sz + fz, t, V.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
