@@ -167,7 +167,7 @@ export function WorldMap({ open, onClose }) {
   );
 }
 
-const WEATHERS = [['tropical', 'Tropical day'], ['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['night', 'Moonlit night'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
+const WEATHERS = [['tropical', 'Tropical day'], ['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['night', 'Moonlit night'], ['fog', 'Fog'], ['snow', 'Snow'], ['spring', 'Spring'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
 
 export default function Nav() {
   const [active, setActive] = useState('home');

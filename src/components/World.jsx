@@ -613,7 +613,7 @@ function Land({ size }) {
 const uLife = { value: 0 };
 // 1 in the daylight weathers: the shallows become a turquoise lagoon instead of a glow.
 const uDay = { value: 1 };
-const DAY = new Set(['tropical', 'sunny', 'cloudy']);
+const DAY = new Set(['tropical', 'sunny', 'cloudy', 'spring', 'snow']);
 const TEAL = '#7ff0e0', GOLD = C.glow;
 const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
 

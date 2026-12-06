@@ -61,11 +61,11 @@ const canvasTexture = (w, h, draw) => {
 // Weathers the visitor can sail through. Colours: sky (zenith, horizon), the glow and disc of the moon or sun,
 // deep water, ambient (hemi) and key light, clouds, glitter on the water, low mist.
 // dir: where the moon or sun hangs; disc: how visible it is; discCos: its size (cosine of its angular radius);
-// sea: swell height; rain: downpour density; bolt: how often lightning strikes; night: 1 for a cratered moon and
+// sea: swell height; rain: downpour density; flakes / flakeCol: drifting snow or blossom petals; bolt: how often lightning strikes; night: 1 for a cratered moon and
 // for the storm clearing at the final destination.
 const NIGHT = {
   zenith: C.zenith, horizon: C.horizon, moonGlow: C.moonGlow, moon: C.moon, deep: C.deep, hemi: '#1a4450', key: '#b9e1ee', cloud: '#0b131c', glint: C.glint, mist: '#24727a',
-  dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1, dead: 1, land: '#0a1b25', stack: '#04090b',
+  dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1, dead: 1, land: '#0a1b25', stack: '#04090b', flakes: 0, flakeCol: '#ffffff',
 };
 export const WEATHER = {
   // A South Pacific day: deep blue sky, white cumulus, turquoise sea, a high sun; no dead trees (dead: 0).
@@ -91,6 +91,16 @@ export const WEATHER = {
   sunrise: {
     ...NIGHT, zenith: '#2a3c6e', horizon: '#f2b48a', moonGlow: '#ffd2a0', moon: '#fff0d8', deep: '#1f3a52', hemi: '#8a7a8e', key: '#ffc89a', cloud: '#e9b8a8', glint: '#ffd7a8', mist: '#e8c2b0',
     dir: [0.12, 0.1, -1], discCos: 0.995, stars: 0.1, fogNear: 50, fogFar: 250, mistA: 0.22, clouds: 0.6, deck: 0.5, sea: 0.8, keyI: 2.8, hemiI: 1.6, night: 0, dead: 0, land: '#cdb789', stack: '#5a5045',
+  },
+  // Snow: a white sky, flakes drifting down over a cold slate sea, the far islands white.
+  snow: {
+    ...NIGHT, zenith: '#9aa9b6', horizon: '#dfe6ea', moonGlow: '#f4f7f8', moon: '#ffffff', deep: '#3a5864', hemi: '#dfe7ec', key: '#eef3f6', cloud: '#e6ebee', glint: '#f0f4f6', mist: '#e8eef1',
+    dir: [0, 0.5, -1], disc: 0, stars: 0, fogNear: 25, fogFar: 180, mistA: 0.35, clouds: 1.1, deck: 1, sea: 0.9, keyI: 2.2, hemiI: 3, night: 0, land: '#eef2f4', stack: '#7d8790', flakes: 1,
+  },
+  // Spring: a soft, bright day, the far islands green again, blossom petals drifting on the breeze.
+  spring: {
+    ...NIGHT, zenith: '#6fa6db', horizon: '#e4efe6', moonGlow: '#fff3d6', moon: '#fffbea', deep: '#1f8080', hemi: '#d8eadc', key: '#fff1dc', cloud: '#ffffff', glint: '#fff8e8', mist: '#eef3ea',
+    dir: [-0.12, 0.5, -1], discCos: 0.9986, stars: 0, fogNear: 70, fogFar: 300, mistA: 0.1, clouds: 0.5, deck: 0.6, sea: 0.75, keyI: 3.8, hemiI: 3, night: 0, dead: 0, land: '#8fbf6a', stack: '#6a5f50', flakes: 0.7, flakeCol: '#f7c6d6',
   },
   sunset: {
     ...NIGHT, zenith: '#141a46', horizon: '#e07a48', moonGlow: '#ff8f45', moon: '#ff9a4a', deep: '#14182a', hemi: '#6a4a5e', key: '#ffae6a', cloud: '#2b1a2a', glint: '#ffb066', mist: '#7a4a5a',
@@ -142,6 +152,9 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     uFlow: { value: new THREE.Vector2() },
     uSea: { value: 1 },
     uRain: { value: 0 },
+    uFlakes: { value: 0 },
+    uFlakeCol: { value: new THREE.Color() },
+    uPx: { value: pixelRatio },
     uDisc: { value: 1 },
     uDiscCos: { value: NIGHT.discCos },
     uCrater: { value: 1 },
@@ -498,6 +511,44 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   })));
   rain.frustumCulled = false;
   root.add(rain);
+
+  // Snow or blossom petals: soft points drifting down and swaying in a box that follows the camera, like the rain.
+  const flakeN = small ? 1200 : 3000;
+  const fp0 = new Float32Array(flakeN * 3), fSeed = new Float32Array(flakeN);
+  for (let i = 0; i < flakeN; i++) {
+    fp0.set([(Math.random() - 0.5) * 70, Math.random() * 40, (Math.random() - 0.5) * 70], i * 3);
+    fSeed[i] = Math.random();
+  }
+  const flakeGeo = track(new THREE.BufferGeometry());
+  flakeGeo.setAttribute('position', new THREE.BufferAttribute(fp0, 3));
+  flakeGeo.setAttribute('aSeed', new THREE.BufferAttribute(fSeed, 1));
+  const flakes = new THREE.Points(flakeGeo, track(new THREE.ShaderMaterial({
+    uniforms: U, transparent: true, depthWrite: false,
+    vertexShader: /* glsl */ `
+      attribute float aSeed;
+      uniform float uTime, uFlakes, uPx;
+      varying float vA;
+      void main() {
+        vec3 p = position;
+        p.y = mod(p.y - uTime * (1.2 + aSeed * 0.9), 40.0) - 14.0;
+        p.x += sin(uTime * 0.7 + aSeed * 40.0) * 1.4;
+        p.z += cos(uTime * 0.5 + aSeed * 30.0) * 1.4;
+        vA = step(aSeed, uFlakes * 0.8);
+        vec4 mv = modelViewMatrix * vec4(p, 1.0);
+        gl_PointSize = uPx * (0.6 + aSeed * 0.8) * 34.0 / -mv.z;
+        gl_Position = projectionMatrix * mv;
+      }`,
+    fragmentShader: /* glsl */ `
+      uniform vec3 uFlakeCol;
+      varying float vA;
+      void main() {
+        float a = smoothstep(0.5, 0.15, length(gl_PointCoord - 0.5)) * vA;
+        if (a <= 0.0) discard;
+        gl_FragColor = vec4(uFlakeCol, a * 0.9);
+      }`,
+  })));
+  flakes.frustumCulled = false;
+  root.add(flakes);
   const mist = Array.from({ length: small ? 18 : 34 }, () => {
     const m = new THREE.Sprite(mistMat);
     const a = Math.random() * Math.PI * 2, r = 12 + Math.random() * 80;
@@ -692,6 +743,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     scene.fog.far = THREE.MathUtils.lerp(V.fogFar, 55, fog);
     rain.position.copy(camera.position);
     rain.visible = V.rain > 0.01;
+    U.uFlakes.value = V.flakes;
+    U.uFlakeCol.value.copy(V.flakeCol);
+    flakes.position.copy(camera.position);
+    flakes.visible = V.flakes > 0.01;
 
     sky.position.copy(camera.position);
   }
