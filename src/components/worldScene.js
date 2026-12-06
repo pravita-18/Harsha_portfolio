@@ -38,13 +38,15 @@ const WAVE_GLSL = /* glsl */ `
   uniform vec4 uWaves[4];
   uniform vec4 uRipples[4];
   uniform float uTime, uSea;
+  uniform vec2 uFlow; // how far the ship has sailed: the sea slides back past the hull by this much
   float omega(float k) { return sqrt(9.8 * k) * 0.55; }
   float swell(vec2 p) {
+    p += uFlow;
     float h = 0.0;
     for (int i = 0; i < 4; i++) { vec4 w = uWaves[i]; h += w.z * sin(w.w * dot(w.xy, p) - omega(w.w) * uTime); }
     return h * uSea;
   }
-  vec2 slope(vec4 w, vec2 p) { return w.z * w.w * cos(w.w * dot(w.xy, p) - omega(w.w) * uTime) * w.xy; }
+  vec2 slope(vec4 w, vec2 p) { p += uFlow; return w.z * w.w * cos(w.w * dot(w.xy, p) - omega(w.w) * uTime) * w.xy; }
 `;
 
 const canvasTexture = (w, h, draw) => {
@@ -66,6 +68,11 @@ const NIGHT = {
   dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1,
 };
 export const WEATHER = {
+  // The forgotten world: void-black sky, mist on a deep-ocean sea, light hidden low behind the clouds.
+  forgotten: {
+    ...NIGHT, zenith: '#101820', horizon: '#294B50', moonGlow: '#A5A18B', moon: '#A5A18B', deep: '#122630', hemi: '#294B50', key: '#A5A18B', cloud: '#1c2a30', glint: '#A5A18B', mist: '#3b5a5c',
+    dir: [0.1, 0.12, -1], disc: 0, stars: 0, fogNear: 20, fogFar: 170, mistA: 0.45, clouds: 0.8, deck: 0.7, sea: 1.1, keyI: 1.6, hemiI: 1.3, night: 0,
+  },
   sunny: {
     ...NIGHT, zenith: '#2a74c6', horizon: '#9ccbe6', moonGlow: '#fff1c4', moon: '#fffbea', deep: '#16667a', hemi: '#b8dcea', key: '#fff3dc', cloud: '#ffffff', glint: '#fff6d8', mist: '#cfe6ea',
     dir: [-0.1, 0.38, -1], discCos: 0.9986, stars: 0, fogNear: 60, fogFar: 260, mistA: 0.12, clouds: 0.3, deck: 1, sea: 0.8, keyI: 4, hemiI: 3, night: 0,
@@ -91,7 +98,11 @@ export const WEATHER = {
 const DAWN = { zenith: '#04102a', horizon: '#0f3a44', moonGlow: '#a3ecf3', moon: '#f2fcff', deep: '#03181c', hemi: '#2a6470', key: '#d6f4ff', cloud: '#14212c' };
 
 // Builds the sea, sky and ship into `scene` (owned by React Three Fiber). The caller drives the camera.
-export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
+// The way the ship faces when it is not sailing anywhere: bow toward the viewer's left.
+export const HEADING = Math.PI + 0.42;
+
+// clear: [x, z, radius] areas the scattered archipelago keeps out of (the named islands live there).
+export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] } = {}) {
   const root = new THREE.Group();
   scene.add(root);
   scene.fog = new THREE.Fog(C.horizon, 30, 210);
@@ -103,6 +114,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
     uTime: { value: 0 },
     uStars: { value: 1 },
     uFlash: { value: 0 },
+    uFlow: { value: new THREE.Vector2() },
     uSea: { value: 1 },
     uRain: { value: 0 },
     uDisc: { value: 1 },
@@ -323,6 +335,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   for (let i = 0; i < isleCount; i++) {
     const a = (i / isleCount) * Math.PI * 2 + rnd() * 0.3, r = 65 + rnd() * 95;
     const x = Math.cos(a) * r, z = Math.sin(a) * r - 30;
+    if (clear.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr)) continue;
     const w = 9 + rnd() * 24, h = 3 + rnd() * 9;
     const m = new THREE.Mesh(islandGeo(track, 10 + i), islandMat);
     m.scale.set(w, h, w * (0.45 + rnd() * 0.4));
@@ -473,6 +486,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   // Coast silhouettes: black sea stacks and twisted, dead trees, fading into the fog.
   const trees = [1, 2, 3].map((seed) => track(deadTree(seed)));
   [[24, -45, 6, 1], [29, -52, 9, 2], [-48, -55, 11, 3], [-43, -50, 5, 4], [62, -82, 8, 5], [-16, -72, 7, 6], [-62, -70, 6, 7]].forEach(([x, z, h, seed]) => {
+    if (clear.some(([cx, cz, cr]) => Math.hypot(x - cx, z - cz) < cr)) return;
     const m = new THREE.Mesh(track(seaStack(seed, h)), rockMat);
     m.position.set(x, -0.5, z);
     root.add(m);
@@ -507,14 +521,14 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   const moonAt = new THREE.Vector3();
 
   // ---- Per-frame update, called from React Three Fiber's frame loop (no loop of its own).
-  const heading = Math.PI + 0.42;
-  const fwd = new THREE.Vector3(Math.cos(heading), 0, -Math.sin(heading));
-  const side = new THREE.Vector3(-fwd.z, 0, fwd.x);
+  const fwd = new THREE.Vector3();
+  const flowStep = new THREE.Vector2();
+  const side = new THREE.Vector3();
   // A weather as live values: colours become THREE.Colors, dir a unit vector, the rest stay numbers.
   const live = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k,
     typeof v === 'string' ? new THREE.Color(v) : Array.isArray(v) ? new THREE.Vector3(...v).normalize() : v]));
   const targets = Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, live(v)]));
-  const W = live(WEATHER.sunny); // the weather right now, easing toward the chosen one
+  const W = live(WEATHER.forgotten); // the weather right now, easing toward the chosen one
   const dawn = live(DAWN);
   const COLS = ['zenith', 'horizon', 'moonGlow', 'moon', 'deep', 'hemi', 'key', 'cloud'];
   const out = Object.fromEntries(COLS.map((k) => [k, new THREE.Color()]));
@@ -523,10 +537,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
   // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
   // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
   // over a few seconds (at once with snap). onLightning: called when lightning strikes.
-  function update(t, dt, camera, { shipAt, dawn: d = 0, fog = 0, glow = 0, weather = 'sunny', snap = false, onLightning }) {
+  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, glow = 0, weather = 'forgotten', snap = false, onLightning }) {
     U.uTime.value = t;
 
-    const goal = targets[weather] || targets.sunny;
+    const goal = targets[weather] || targets.forgotten;
     const k = snap ? 1 : 1 - Math.exp(-dt * 0.8);
     for (const key in W) {
       const v = W[key];
@@ -539,8 +553,14 @@ export function createWorld(scene, { small = false, pixelRatio = 1 } = {}) {
 
     // Ship rides the swell: height from its centre, pitch and roll from bow/stern and port/starboard samples.
     const sx = shipAt.x, sz = shipAt.z;
-    const at = (v, k) => swell(sx + v.x * k, sz + v.z * k, t, W.sea);
-    ship.position.set(sx, swell(sx, sz, t, W.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
+    fwd.set(Math.cos(heading), 0, -Math.sin(heading));
+    side.set(-fwd.z, 0, fwd.x);
+    // Under way: the sea flows back past the hull at a slow walking pace, so the ship makes headway
+    // while staying where every camera shot expects it. Summed frame by frame, so turning doesn't jump it.
+    if (!snap) U.uFlow.value.addScaledVector(flowStep.set(fwd.x, fwd.z), dt * SPEED);
+    const fx = U.uFlow.value.x, fz = U.uFlow.value.y;
+    const at = (v, k) => swell(sx + v.x * k + fx, sz + v.z * k + fz, t, W.sea);
+    ship.position.set(sx, swell(sx + fx, sz + fz, t, W.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
     U.uShip.value.set(sx, sz, heading);
     sails.forEach((m, i) => { m.scale.z = 1 + 0.07 * Math.sin(t * 1.3 + i * 0.7) + 0.03 * Math.sin(t * 3.1 + i); });
     ship.rotation.y = heading;
@@ -813,8 +833,8 @@ function plankTexture() {
       let x = -Math.random() * 200;
       while (x < w) {
         const len = 140 + Math.random() * 160;
-        const l = 26 + Math.random() * 14;
-        g.fillStyle = `hsl(${24 + Math.random() * 8}, ${30 + Math.random() * 12}%, ${l}%)`;
+        const l = 32 + Math.random() * 14;
+        g.fillStyle = `hsl(${32 + Math.random() * 7}, ${13 + Math.random() * 9}%, ${l}%)`; // sun- and salt-bleached, around #8A765B
         g.fillRect(x, r * rh, len, rh);
         for (let k = 0; k < 6; k++) { // grain
           g.strokeStyle = `rgba(0,0,0,${0.08 + Math.random() * 0.12})`;
@@ -844,6 +864,7 @@ function plankTexture() {
 
 // The ship is a big galleon: everything is modelled at 1 and the whole ship scaled up.
 const SHIP_SCALE = 1.6;
+const SPEED = 0.9; // headway, world units per second
 
 // Half the hull's width at (x along the keel, y height): a pinched bow, tapered stern, rounded bilge,
 // and tumblehome (the sides curving back in toward the deck), as on a real galleon.
@@ -859,9 +880,9 @@ const halfBeam = (x, y) => {
 function buildShip(track, haloMat) {
   const ship = new THREE.Group();
   const planks = track(plankTexture());
-  const wood = track(new THREE.MeshStandardMaterial({ color: '#2c1c11', roughness: 0.85 }));
+  const wood = track(new THREE.MeshStandardMaterial({ color: '#6b5c47', roughness: 0.9 }));
   const hullMat = track(new THREE.MeshStandardMaterial({ map: planks, bumpMap: planks, bumpScale: 2.5, roughness: 0.82, vertexColors: true }));
-  const darkWood = track(new THREE.MeshStandardMaterial({ color: '#1b120b', roughness: 0.9 }));
+  const darkWood = track(new THREE.MeshStandardMaterial({ color: '#3a3227', roughness: 0.9 }));
   const brass = track(new THREE.MeshStandardMaterial({ color: C.gold, roughness: 0.35, metalness: 0.8 }));
   const sail = (skull) => {
     const tex = track(sailTexture(skull));

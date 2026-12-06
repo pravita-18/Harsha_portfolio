@@ -1,22 +1,22 @@
 /* ============================================================
    The Forgotten World
-   Palette: midnight blue, deep ocean teal, turquoise, icy moonlight, antique gold, black.
+   Palette: Void Black #101820, Deep Ocean #172D38, Sea Shadow #294B50, Weathered Wood #8A765B, Storm Mist #A5A18B, antique gold.
    UI surfaces are flat colour: the only gradients left are the sky, fog and light in the scene itself.
    ============================================================ */
 :root {
-  --bg: #07131D;
-  --navy: #102A43;
+  --bg: #101820;
+  --navy: #172D38;
   --gold: #D6A84F;
   --parch: #E6D5B8;
-  --sea: #1E6B6E;
+  --sea: #294B50;
   --glow: #F4B942;
   --ink: #2b1d0e;
   --ink-soft: #5a4630;
   --text: #ECE1CB;
-  --muted: #A39B8A;
+  --muted: #A5A18B;
   --line: rgba(214, 168, 79, 0.2);
   --line-strong: rgba(214, 168, 79, 0.45);
-  --panel: rgba(16, 42, 67, 0.42);
+  --panel: rgba(23, 45, 56, 0.42);
   --f-display: 'Cinzel', Georgia, serif;
   --f-head: 'Cormorant Garamond', Georgia, serif;
   --f-body: 'Inter', system-ui, sans-serif;
@@ -121,7 +121,7 @@ section:focus { outline: none; }
   position: fixed; inset: 0 0 auto 0; z-index: 50; display: grid; grid-template-columns: 1fr auto 1fr; align-items: center;
   padding: 1.1rem var(--pad); transition: background 0.5s var(--ease), padding 0.5s var(--ease);
 }
-.nav.is-scrolled { background: rgba(7, 19, 29, 0.78); backdrop-filter: blur(14px); padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
+.nav.is-scrolled { background: rgba(16, 24, 32, 0.78); backdrop-filter: blur(14px); padding-block: 0.7rem; border-bottom: 1px solid var(--line); }
 .nav__logo { font-family: var(--f-display); font-weight: 700; font-size: 1.6rem; justify-self: start; color: var(--parch); }
 .nav__logo span { color: var(--gold); }
 .nav__where { text-align: center; font-family: var(--f-display); font-size: 0.85rem; letter-spacing: 0.18em; text-transform: uppercase; color: var(--parch); display: grid; line-height: 1.3; }
@@ -129,7 +129,7 @@ section:focus { outline: none; }
 .nav__tools { justify-self: end; display: flex; align-items: center; gap: 0.75rem; }
 .nav__progress { display: flex; align-items: center; gap: 0.55rem; font-family: var(--f-display); font-size: 0.8rem; color: var(--gold); padding: 0 0.85rem 0 0.5rem; min-height: 44px; }
 /* Dark backing so the controls stay legible against the bright moonlit sky. */
-.nav__progress, .nav__sound, .nav__weather select { background: rgba(7, 19, 29, 0.6); backdrop-filter: blur(8px); border: 1px solid var(--line); }
+.nav__progress, .nav__sound, .nav__weather select { background: rgba(16, 24, 32, 0.6); backdrop-filter: blur(8px); border: 1px solid var(--line); }
 .nav__ring {
   width: 26px; height: 26px; border-radius: 50%;
   background: conic-gradient(var(--gold) calc(var(--p) * 1turn), rgba(214, 168, 79, 0.15) 0);
@@ -152,7 +152,7 @@ section:focus { outline: none; }
 /* ============ Voyage bar: the ship sails the route as you scroll ============ */
 .voyage {
   position: fixed; z-index: 50; bottom: 16px; left: 50%; translate: -50% 0; width: min(680px, calc(100% - 150px)); height: 56px;
-  background: rgba(7, 19, 29, 0.72); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 999px; padding: 0 10px;
+  background: rgba(16, 24, 32, 0.72); backdrop-filter: blur(12px); border: 1px solid var(--line); border-radius: 999px; padding: 0 10px;
   box-shadow: 0 20px 40px -20px rgba(0, 0, 0, 0.8);
 }
 .voyage__track { position: relative; height: 100%; }
@@ -187,10 +187,10 @@ section:focus { outline: none; }
 .compass {
   position: fixed; z-index: 51; right: 16px; bottom: 12px; width: 66px; height: 66px; border-radius: 50%;
   background: #0b1b29; border: 1px solid var(--line-strong);
-  box-shadow: 0 0 0 4px rgba(7, 19, 29, 0.8), 0 0 0 5px rgba(214, 168, 79, 0.25), 0 16px 30px -10px #000;
+  box-shadow: 0 0 0 4px rgba(16, 24, 32, 0.8), 0 0 0 5px rgba(214, 168, 79, 0.25), 0 16px 30px -10px #000;
   transition: transform 0.5s var(--ease), box-shadow 0.4s;
 }
-.compass:hover { transform: scale(1.08) rotate(-6deg); box-shadow: 0 0 0 4px rgba(7, 19, 29, 0.8), 0 0 0 5px var(--gold), 0 0 30px rgba(244, 185, 66, 0.45); }
+.compass:hover { transform: scale(1.08) rotate(-6deg); box-shadow: 0 0 0 4px rgba(16, 24, 32, 0.8), 0 0 0 5px var(--gold), 0 0 30px rgba(244, 185, 66, 0.45); }
 .compass svg { width: 100%; height: 100%; display: block; }
 .compass__ring { fill: none; stroke: var(--gold); stroke-width: 1; opacity: 0.7; }
 .compass__ticks line { stroke: var(--gold); stroke-width: 1.2; opacity: 0.8; }
@@ -226,7 +226,7 @@ section:focus { outline: none; }
   background:
     radial-gradient(ellipse 60% 40% at 30% 40%, rgba(47, 94, 69, 0.35), transparent 70%),
     radial-gradient(ellipse 50% 35% at 70% 65%, rgba(29, 59, 87, 0.7), transparent 70%),
-    radial-gradient(circle at 50% 50%, #102A43, #07131D 75%);
+    radial-gradient(circle at 50% 50%, #172D38, #101820 75%);
 }
 .voyage-wipe__ship { width: 90px; color: var(--gold); opacity: 0.85; filter: drop-shadow(0 0 20px rgba(244, 185, 66, 0.5)); animation: bob 2s ease-in-out infinite; }
 
@@ -270,15 +270,67 @@ section:focus { outline: none; }
 .chart__spot:hover .chart__mark { transform: scale(1.2); }
 .chart__spot[aria-current] strong { text-decoration: underline; text-decoration-color: #8a3b22; text-underline-offset: 3px; }
 .chart__ship { position: absolute; width: clamp(34px, 5vw, 52px); translate: -50% -125%; color: var(--ink); pointer-events: none; transition: left 0.9s var(--ease), top 0.9s var(--ease); animation: bob 2.6s ease-in-out infinite; }
+.chart__glyph { fill: none; stroke: #4a3520; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+.chart__route--active { stroke: #8a3b22; stroke-width: 3.5; stroke-dasharray: 10 8; animation: lane 0.9s linear infinite; }
+@keyframes lane { to { stroke-dashoffset: -36; } }
+.chart__spot:disabled { cursor: progress; }
+
+/* ============ Exploring the seven islands ============ */
+/* The page steps aside so the sea, the ship and the islands fill the screen. */
+html.is-exploring { overflow: hidden; }
+html.is-exploring :is(main, .voyage, .world__lantern) { opacity: 0; visibility: hidden; pointer-events: none; transition: opacity 0.6s var(--ease), visibility 0.6s; }
+
+.explore-banner {
+  position: fixed; z-index: 60; top: 96px; left: 50%; translate: -50% 0; display: grid; justify-items: center; gap: 0.25rem;
+  padding: 1rem 2rem 0.9rem; background: rgba(16, 24, 32, 0.82); border: 1px solid var(--line-strong); text-align: center;
+  animation: banner-in 0.9s var(--ease);
+}
+.explore-banner__ship { width: 46px; color: var(--gold); animation: bob 2.2s ease-in-out infinite; }
+.explore-banner small { font-size: 0.68rem; letter-spacing: 0.3em; text-transform: uppercase; color: var(--muted); }
+.explore-banner strong { font-family: var(--f-display); font-size: clamp(1.2rem, 2.6vw, 1.8rem); letter-spacing: 0.06em; color: var(--parch); }
+.explore-banner__leave { margin-top: 0.4rem; min-height: 44px; font-size: 0.72rem; letter-spacing: 0.14em; text-transform: uppercase; color: var(--muted); text-decoration: underline; text-underline-offset: 4px; }
+.explore-banner__leave:hover { color: var(--glow); }
+@keyframes banner-in { from { opacity: 0; translate: -50% -16px; } }
+
+/* The island's card: a page of the explorer's journal, on parchment, unrolling as the ship drops anchor. */
+.isle-card {
+  position: fixed; z-index: 60; left: var(--pad); bottom: 6.5rem; width: min(460px, calc(100% - 2 * var(--pad))); max-height: calc(100svh - 12rem); overflow-y: auto;
+  padding: clamp(1.5rem, 3vw, 2.25rem); background: #e2cfa9; color: var(--ink); border: 1px solid #8A765B; box-shadow: 0 30px 60px -20px #000;
+  display: grid; gap: 1rem; animation: isle-in 1.1s var(--ease) both;
+}
+.isle-card > * { animation: isle-line 0.9s var(--ease) both; }
+.isle-card > :nth-child(2) { animation-delay: 0.15s; }
+.isle-card > :nth-child(3) { animation-delay: 0.3s; }
+.isle-card > :nth-child(n + 4) { animation-delay: 0.45s; }
+.isle-card__kicker { font-size: 0.68rem; letter-spacing: 0.24em; text-transform: uppercase; color: #8a3b22; }
+.isle-card h2 { font-family: var(--f-display); font-size: clamp(1.6rem, 3.4vw, 2.4rem); line-height: 1.05; outline: none; }
+.isle-card__intro { font-family: var(--f-head); font-size: 1.2rem; line-height: 1.4; color: var(--ink-soft); }
+.isle-card__items { display: flex; flex-wrap: wrap; gap: 0.4rem; }
+.isle-card__items li { padding: 0.3rem 0.7rem; border: 1px solid rgba(74, 53, 32, 0.4); font-size: 0.82rem; }
+.isle-card__quote { font-family: var(--f-head); font-style: italic; font-size: 1.15rem; color: #8a3b22; }
+.isle-card__actions { display: flex; flex-wrap: wrap; align-items: center; gap: 0.5rem; margin-top: 0.25rem; }
+.isle-card .btn--ghost { color: var(--ink); border-color: rgba(74, 53, 32, 0.45); }
+.isle-card .btn--ghost:hover { color: #8a3b22; border-color: #8a3b22; }
+.isle-card__back { min-height: 44px; font-size: 0.75rem; letter-spacing: 0.12em; text-transform: uppercase; color: var(--ink-soft); text-decoration: underline; text-underline-offset: 4px; }
+@keyframes isle-in { from { opacity: 0; transform: translateY(30px); clip-path: inset(0 0 100% 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes isle-line { from { opacity: 0; transform: translateY(12px); } }
+@media (max-width: 700px) {
+  .isle-card { left: 0.75rem; right: 0.75rem; width: auto; bottom: 0.75rem; max-height: 62svh; }
+  .explore-banner { top: 80px; width: calc(100% - 1.5rem); padding-inline: 1rem; }
+}
+@media (prefers-reduced-motion: reduce) {
+  .explore-banner, .isle-card, .isle-card > *, .chart__route--active { animation: none; }
+}
 
 /* ============ Hero: The Open Sea ============ */
 .hero { position: relative; min-height: 100svh; display: flex; flex-direction: column; justify-content: center; overflow: hidden; padding: 6rem 0 7rem; }
 /* The 3D world: one fixed canvas behind every section (World.jsx). */
 main { position: relative; z-index: 1; }
+.is-looking, .is-looking * { cursor: grabbing; user-select: none; } /* dragging the view round */
 .world { position: fixed; inset: 0; z-index: 0; background: var(--bg); }
 .world__scrim {
   position: absolute; inset: 0; pointer-events: none; opacity: 0;
-  background: linear-gradient(90deg, rgba(7, 19, 29, 0.72) 0%, rgba(7, 19, 29, 0.5) 55%, rgba(7, 19, 29, 0.58) 100%);
+  background: linear-gradient(90deg, rgba(16, 24, 32, 0.72) 0%, rgba(16, 24, 32, 0.5) 55%, rgba(16, 24, 32, 0.58) 100%);
 }
 .world__fallback {
   position: absolute; inset: 0;
@@ -289,7 +341,7 @@ main { position: relative; z-index: 1; }
 .hero__grain {
   position: absolute; inset: 0; pointer-events: none;
   background:
-    linear-gradient(90deg, rgba(7, 19, 29, 0.8) 0%, rgba(7, 19, 29, 0.3) 38%, transparent 52%),
+    linear-gradient(90deg, rgba(16, 24, 32, 0.8) 0%, rgba(16, 24, 32, 0.3) 38%, transparent 52%),
     linear-gradient(to bottom, transparent 70%, var(--bg));
 }
 .hero__bars i { position: absolute; left: 0; right: 0; height: 11vh; background: #000; z-index: 3; pointer-events: none; }
@@ -616,7 +668,7 @@ main { position: relative; z-index: 1; }
   .interests { grid-template-columns: 1fr; }
   .interest--4 { grid-column: span 1; }
   .hero { justify-content: flex-end; padding-bottom: 7.5rem; }
-  .hero__grain { background: linear-gradient(180deg, rgba(7, 19, 29, 0.1) 30%, rgba(7, 19, 29, 0.8) 60%, var(--bg)); }
+  .hero__grain { background: linear-gradient(180deg, rgba(16, 24, 32, 0.1) 30%, rgba(16, 24, 32, 0.8) 60%, var(--bg)); }
   .hero__foot { display: none; }
   .timeline { padding-left: 2rem; }
   .timeline__dot { left: calc(-2rem + 1px); }
@@ -695,7 +747,7 @@ main { position: relative; z-index: 1; }
 /* The visitor's lantern: darkness over the sea, lifted where the pointer is. Mostly lifted by day. */
 html[data-weather='sunny'] .world__lantern { opacity: 0.2; }
 html[data-weather='sunset'] .world__lantern { opacity: 0.6; }
-html[data-weather='sunny'] :is(.about__text, .tcard) { background-color: rgba(7, 19, 29, 0.72); } /* see-through panels need backing against a bright day */
+html[data-weather='sunny'] :is(.about__text, .tcard) { background-color: rgba(16, 24, 32, 0.72); } /* see-through panels need backing against a bright day */
 html[data-weather='sunny'] :is(.nav__where, .hero__meta, .hero__kicker, .hero__foot) { text-shadow: 0 1px 10px rgba(2, 6, 10, 0.9); }
 .world__lantern {
   position: absolute; inset: 0; pointer-events: none;

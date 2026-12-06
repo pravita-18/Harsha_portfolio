@@ -1,8 +1,8 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { createWorld, islandGeo, C, WEATHER } from './worldScene.js';
-import { islands } from '../world.jsx';
+import { createWorld, islandGeo, C, WEATHER, HEADING } from './worldScene.js';
+import { islands, isles, exploreIsle } from '../world.jsx';
 import { gsap, reducedMotion } from '../motion.js';
 import { sound } from '../sound.js';
 
@@ -17,8 +17,7 @@ const clamp01 = (x) => Math.min(Math.max(x, 0), 1);
 const deg = THREE.MathUtils.degToRad;
 
 // Where each destination sits, relative to the ship.
-const LIGHTHOUSE = [-30, 0, -34];
-const TREASURE = [16, 0, -20];
+const AT = Object.fromEntries(isles.map((i) => [i.id, [i.at[0], 0, i.at[1]]]));
 const LANTERNS = [-14, 0, -18];
 
 // One camera shot per island (same order as islands in world.jsx), relative to the ship:
@@ -55,12 +54,54 @@ export function readStage(els, vh = window.innerHeight) {
 
 // Shared between the camera rig and the destinations, written once per frame.
 const voyage = { stage: 0, intro: 0, glow: 0, hover: false, hoverChest: false };
+
+// Exploring the seven islands: the ship leaves its place in the scroll story and really sails.
+// mode: off (scroll story) | sail | island. x, z, heading: the ship (world units). mapOpen: chart showing.
+const sail = { mode: 'off', x: 0, z: 0, heading: HEADING, dest: null, t: 0, dur: 1, p0: null, p1: null, p2: null, mapOpen: false };
+
+const V2 = THREE.Vector2;
+const bez = (p0, p1, p2, t, out) => out.set(
+  (1 - t) ** 2 * p0.x + 2 * t * (1 - t) * p1.x + t * t * p2.x,
+  (1 - t) ** 2 * p0.y + 2 * t * (1 - t) * p1.y + t * t * p2.y,
+);
+
+// A route from the ship to the anchorage off an island (on the side facing where the voyage began,
+// so a dock or beach always greets the ship): a gentle arc, bent further out if it would cross
+// another island. Positions are world x / z; home is where the ship starts.
+export function planRoute(from, dest, home) {
+  const centre = (i) => new V2(home.x + i.at[0], home.z + i.at[1]);
+  const I = centre(dest);
+  const toHome = new V2(home.x, home.z).sub(I);
+  if (toHome.lengthSq() < 1e-6) toHome.set(0, 1);
+  const p0 = new V2(from.x, from.z);
+  const p2 = I.clone().addScaledVector(toHome.normalize(), dest.r);
+  const L = p0.distanceTo(p2);
+  const perp = new V2(-(p2.y - p0.y), p2.x - p0.x).normalize();
+  const mid = p0.clone().lerp(p2, 0.5);
+  // Islands in the way: every other one, except the one the ship is leaving.
+  const rocks = isles.filter((i) => i !== dest && centre(i).distanceTo(p0) > i.r + 1).map((i) => ({ c: centre(i), r: i.r * 0.8 }));
+  const pt = new V2();
+  const clear = (p1) => {
+    for (let k = 1; k < 24; k++) if (rocks.some((o) => bez(p0, p1, p2, k / 24, pt).distanceTo(o.c) < o.r)) return false;
+    return true;
+  };
+  let p1 = mid.clone().addScaledVector(perp, L * 0.15);
+  for (const off of [0.15, -0.15, 0.45, -0.45, 0.8, -0.8]) {
+    const c = mid.clone().addScaledVector(perp, L * off);
+    if (clear(c)) { p1 = c; break; }
+  }
+  return { p0, p1, p2, dur: THREE.MathUtils.clamp(L / 9, 3.5, 9) };
+}
+const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 const near = (i, spread = 1.1) => clamp01(1 - Math.abs(voyage.stage - i) / spread);
 const stageOf = (id) => islands.findIndex((i) => i.id === id);
 
 function Voyage({ still, small, onReady, scrim, entered }) {
   const { scene, gl, size, invalidate } = useThree();
-  const world = useMemo(() => createWorld(scene, { small, pixelRatio: gl.getPixelRatio() }), [scene, gl, small]);
+  // The scattered archipelago keeps clear of the seven islands (placed around the wide-screen ship spot).
+  const world = useMemo(() => createWorld(scene, {
+    small, pixelRatio: gl.getPixelRatio(), clear: isles.map((i) => [4.6 + i.at[0], i.at[1], i.r + 14]),
+  }), [scene, gl, small]);
   useEffect(() => () => world.dispose(), [world]);
 
   const els = useRef([]);
@@ -81,7 +122,8 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   useEffect(() => {
     if (!entered) return undefined;
     if (still) { voyage.intro = 1; invalidate(); return undefined; }
-    const tw = gsap.to(voyage, { intro: 1, duration: 3.4, ease: 'power2.inOut', delay: 0.2 });
+    // Opening shot: a long, slow pull-in from far out over the open sea to the ship.
+    const tw = gsap.to(voyage, { intro: 1, duration: 7, ease: 'power2.inOut', delay: 0.2 });
     return () => tw.kill();
   }, [entered, still, invalidate]);
 
@@ -94,11 +136,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   const bell = useRef(0);
 
   // The weather picked in the nav; the scene eases into it.
-  const weather = useRef('sunny');
+  const weather = useRef('forgotten');
   useEffect(() => {
     const pick = (e) => {
       weather.current = e.detail;
-      const w = WEATHER[e.detail] || WEATHER.night;
+      const w = WEATHER[e.detail] || WEATHER.forgotten;
       sound.setWeather(w.rain, w.sea);
       invalidate();
     };
@@ -106,10 +148,70 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     return () => window.removeEventListener('weather', pick);
   }, [invalidate]);
 
+  // Drag on open water (not on text or controls) to look around; the view eases back on release.
+  // Touch only takes sideways drags, so vertical swipes still scroll the page.
+  const drag = useRef({ on: false, moved: false, x: 0, y: 0, touch: false, yaw: 0, lift: 0 });
+  useEffect(() => {
+    if (still) return undefined;
+    const d = drag.current;
+    const busy = (el) => el.closest?.('a, button, input, select, textarea, label, summary, dialog, p, h1, h2, h3, h4, li, img, figure, [role="dialog"]');
+    const down = (e) => {
+      d.moved = false;
+      if (e.button > 0 || busy(e.target)) return;
+      Object.assign(d, { on: true, moved: false, x: e.clientX, y: e.clientY, touch: e.pointerType === 'touch' });
+      document.documentElement.classList.add('is-looking');
+    };
+    const move = (e) => {
+      if (!d.on) return;
+      const dx = e.clientX - d.x, dy = e.clientY - d.y;
+      d.x = e.clientX; d.y = e.clientY;
+      if (Math.abs(dx) + Math.abs(dy) > 2) d.moved = true;
+      if (d.touch && Math.abs(dy) > Math.abs(dx)) return;
+      d.yaw = THREE.MathUtils.clamp(d.yaw - dx * 0.004, -0.6, 0.6);
+      if (!d.touch) d.lift = THREE.MathUtils.clamp(d.lift + dy * 0.012, -1.2, 3);
+    };
+    const up = () => { d.on = false; document.documentElement.classList.remove('is-looking'); };
+    window.addEventListener('pointerdown', down);
+    window.addEventListener('pointermove', move, { passive: true });
+    window.addEventListener('pointerup', up);
+    window.addEventListener('pointercancel', up);
+    return () => {
+      up();
+      window.removeEventListener('pointerdown', down);
+      window.removeEventListener('pointermove', move);
+      window.removeEventListener('pointerup', up);
+      window.removeEventListener('pointercancel', up);
+    };
+  }, [still]);
+
   const wide = size.width >= 1100, mid = size.width >= 768;
   const ship = wide ? { x: 4.6, z: 0 } : mid ? { x: 2.4, z: -2 } : { x: 0.4, z: -6 };
   const panK = wide ? 1 : mid ? 0.6 : 0;
   const distK = mid ? 1 : 1.3;
+
+  // Exploration events from the chart and the island card.
+  useEffect(() => {
+    const go = (e) => {
+      const dest = exploreIsle(e.detail);
+      if (!dest) return;
+      if (sail.mode === 'off') Object.assign(sail, { x: ship.x, z: ship.z, heading: HEADING });
+      Object.assign(sail, { mode: 'sail', dest, t: still ? 1 : 0, ...planRoute(sail, dest, ship) });
+      invalidate();
+    };
+    const exit = () => { sail.mode = 'off'; invalidate(); };
+    const map = (e) => { sail.mapOpen = e.detail; invalidate(); };
+    window.addEventListener('explore-go', go);
+    window.addEventListener('explore-exit', exit);
+    window.addEventListener('explore-map', map);
+    return () => {
+      window.removeEventListener('explore-go', go);
+      window.removeEventListener('explore-exit', exit);
+      window.removeEventListener('explore-map', map);
+    };
+  }, [ship.x, ship.z, still, invalidate]);
+  const camPos = useMemo(() => new THREE.Vector3(), []);
+  const camLook = useMemo(() => new THREE.Vector3(), []);
+  const want = useMemo(() => ({ pos: new THREE.Vector3(), look: new THREE.Vector3(), f: new THREE.Vector3(), s: new THREE.Vector3(), u: new THREE.Vector3(), p: new V2() }), []);
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05); // clamp so returning to the tab doesn't jump
@@ -118,6 +220,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     if (!fired.current) {
       fired.current = true;
       queueMicrotask(onReady);
+    }
+
+    if (sail.mode !== 'off') {
+      exploreFrame(state.camera, dt);
+      return;
     }
 
     // Camera follows the scroll, damped; a big jump (map travel behind the fog wipe) cuts instead.
@@ -132,8 +239,13 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     const A = shots[i0], B = shots[i1];
     const lerp = (key) => THREE.MathUtils.lerp(A[key], B[key], k);
 
-    const az = deg(lerp('az')), out = 1 - voyage.intro;
-    const d = lerp('d') * distK + out * 7, h = lerp('h') + out * 3;
+    // Opening: far out, high and swung round, the ship small on the sea; intro pulls the camera in.
+    // After that a slow idle drift and the visitor's drag keep the view alive.
+    const out = 1 - voyage.intro, dr = drag.current;
+    if (!dr.on) { const back = Math.exp(-dt * 0.8); dr.yaw *= back; dr.lift *= back; }
+    const idle = still ? 0 : 1;
+    const az = deg(lerp('az') + out * 40 + idle * Math.sin(t.current * 0.05) * 3) + dr.yaw;
+    const d = lerp('d') * distK + out * 45, h = lerp('h') + out * 16 + idle * Math.sin(t.current * 0.07) * 0.3 + dr.lift;
     tmp.right.set(Math.cos(az), 0, -Math.sin(az));
     const look = (s, v) => v.set(ship.x + s.at[0], s.at[1], ship.z + s.at[2]).addScaledVector(tmp.right, -s.pan * panK);
     const lookAt = look(A, tmp.a).lerp(look(B, tmp.b), k);
@@ -147,9 +259,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     cam.position.set(ship.x + Math.sin(az) * d, h + pointer.current.y * 0.35, ship.z + Math.cos(az) * d)
       .addScaledVector(tmp.right, pointer.current.x * 0.8);
     cam.lookAt(lookAt);
+    camPos.copy(cam.position); // where exploring starts from, so the camera glides out of the story
+    camLook.copy(lookAt);
 
     const dawn = lerp('dawn');
-    gl.toneMappingExposure = lerp('exp') * (0.03 + 0.97 * voyage.intro);
+    gl.toneMappingExposure = lerp('exp') * (0.03 + 0.97 * clamp01(voyage.intro / 0.3)); // light comes up early, the camera keeps travelling
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
     world.update(t.current, dt, cam, { shipAt: ship, dawn, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
 
@@ -162,6 +276,65 @@ function Voyage({ still, small, onReady, scrim, entered }) {
     }
   });
 
+  // One frame while exploring: sail the route, then let the camera glide after the ship.
+  function exploreFrame(cam, dt) {
+    if (sail.mode === 'sail') {
+      sail.t = Math.min(1, sail.t + dt / sail.dur);
+      const e = sail.t * sail.t * (3 - 2 * sail.t); // ease out of the anchorage and into the next
+      bez(sail.p0, sail.p1, sail.p2, e, want.p);
+      const tx = 2 * (1 - e) * (sail.p1.x - sail.p0.x) + 2 * e * (sail.p2.x - sail.p1.x);
+      const tz = 2 * (1 - e) * (sail.p1.y - sail.p0.y) + 2 * e * (sail.p2.y - sail.p1.y);
+      sail.x = want.p.x; sail.z = want.p.y;
+      // The bow swings round to the course gradually, like a real helm.
+      const k = still ? 1 : 1 - Math.exp(-dt * 2.5);
+      if (tx * tx + tz * tz > 1e-6) sail.heading += wrapAngle(Math.atan2(-tz, tx) - sail.heading) * k;
+      if (sail.t >= 1) {
+        sail.mode = 'island';
+        const id = sail.dest.id;
+        queueMicrotask(() => window.dispatchEvent(new CustomEvent('explore-arrived', { detail: id })));
+      }
+    }
+
+    const S = want.s.set(sail.x, 0, sail.z);
+    const f = want.f.set(Math.cos(sail.heading), 0, -Math.sin(sail.heading));
+    if (sail.mapOpen) {
+      // Chart open: rise high above the ship for an overview of the islands.
+      want.pos.copy(S).add(tmp.right.set(0, 75, 45));
+      want.look.copy(S).add(tmp.right.set(0, 0, -25));
+    } else if (sail.mode === 'sail') {
+      // Following: behind and a little to one side of the ship, looking past the bow.
+      want.pos.copy(S).addScaledVector(f, -20).add(tmp.right.set(-f.z * 7, 8, f.x * 7));
+      want.look.copy(S).addScaledVector(f, 8).setY(3);
+    } else {
+      // Arrived: off to one side, ship and island side by side, drifting slowly. The side is the one that
+      // puts the island on the right of the screen, clear of the card on the left. Bigger islands, wider shot.
+      const I = tmp.a.set(ship.x + sail.dest.at[0], 0, ship.z + sail.dest.at[1]);
+      const u = want.u.copy(S).sub(I).setY(0).normalize(); // from the island out to the ship
+      const r = sail.dest.r, d = 16 + r * 1.1;
+      const top = sail.dest.top ?? 0;
+      want.look.copy(S).lerp(I, 0.55).setY(3 + r * 0.15 + top * 0.45);
+      const side = (sd) => want.pos.copy(S).addScaledVector(u, d * 0.35 + Math.sin(t.current * 0.08) * 3).add(tmp.right.set(-u.z * sd * d, 7 + r * 0.35 + top * 0.25, u.x * sd * d));
+      // Prefer the side with the island on the right; but never park the camera inside a neighbouring island.
+      const onRight = () => (I.x - want.pos.x) * -(want.look.z - want.pos.z) + (I.z - want.pos.z) * (want.look.x - want.pos.x) > 0;
+      const blocked = () => isles.some((o) => o !== sail.dest && Math.hypot(want.pos.x - ship.x - o.at[0], want.pos.z - ship.z - o.at[1]) < o.r + 14);
+      side(1);
+      const first = onRight() ? 1 : -1;
+      side(first);
+      if (blocked()) side(-first);
+    }
+    const k = still ? 1 : 1 - Math.exp(-dt * 1.4);
+    camPos.lerp(want.pos, k);
+    camLook.lerp(want.look, k);
+    cam.position.copy(camPos);
+    cam.lookAt(camLook);
+
+    gl.toneMappingExposure = 1.05;
+    voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
+    world.update(t.current, dt, cam, { shipAt: sail, heading: sail.heading, glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
+    const el = scrim.current;
+    if (el && el._s !== 0) { el._s = 0; el.style.opacity = 0; }
+  }
+
   return (
     <>
       <primitive
@@ -169,13 +342,24 @@ function Voyage({ still, small, onReady, scrim, entered }) {
         onPointerOver={() => { voyage.hover = true; }}
         onPointerOut={() => { voyage.hover = false; }}
         // Secret: knock three times and the ship's bell rings.
-        onClick={() => {
+        onClick={(e) => {
+          e.stopPropagation(); // one knock per click, however many parts of the ship the ray passes through
+          // Clicks on page controls or at the end of a look-around drag aren't knocks.
+          if (drag.current.moved || e.nativeEvent.target.closest?.('a, button, input, select, label, [role="dialog"]')) return;
           if (++bell.current === 3) window.dispatchEvent(new CustomEvent('secret', { detail: 'bell' }));
         }}
       />
       <group position={[ship.x, 0, ship.z]}>
-        <Lighthouse position={LIGHTHOUSE} glowTex={world.glowTex} still={still} />
-        <TreasureIsland position={TREASURE} glowTex={world.glowTex} />
+        <Lighthouse position={AT.origins} glowTex={world.glowTex} still={still} stage="journey" beach />
+        <Academy position={AT.knowledge} glowTex={world.glowTex} />
+        <Tropical position={AT.abilities} still={still} glowTex={world.glowTex} />
+        <TreasureIsland position={AT.discoveries} glowTex={world.glowTex} />
+        <Summit position={AT.achievements} glowTex={world.glowTex} />
+        <group position={AT.dreams}>
+          <mesh material={highRock} geometry={mesaGeo} position={[0, 6.5, 0]} />
+          <Lighthouse position={[0, 12, 0]} glowTex={world.glowTex} still={still} stage="goals" bare />
+        </group>
+        <Harbour position={AT.final} glowTex={world.glowTex} />
         <SkyLanterns position={LANTERNS} glowTex={world.glowTex} still={still} />
       </group>
     </>
@@ -208,18 +392,74 @@ const beamShader = {
     }`,
 };
 
-// Guild Harbour: a lighthouse whose beam sweeps the water.
-function Lighthouse({ position, glowTex, still }) {
+// Shared island materials, in the palette: weathered stone and wood, sand, dark tropical greens.
+const M = {
+  sand: new THREE.MeshStandardMaterial({ color: '#8a7a5c', roughness: 1 }),
+  grass: new THREE.MeshStandardMaterial({ color: '#25392b', roughness: 1 }),
+  jungle: new THREE.MeshStandardMaterial({ color: '#1a2d21', roughness: 1, flatShading: true }),
+  frond: new THREE.MeshStandardMaterial({ color: '#2c4a2e', roughness: 0.9, side: THREE.DoubleSide }),
+  stone: new THREE.MeshStandardMaterial({ color: '#8d8977', roughness: 0.95 }),
+  patina: new THREE.MeshStandardMaterial({ color: '#4d6b5e', roughness: 0.6, metalness: 0.3 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#6b5c47', roughness: 0.95 }),
+  gold: new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.8, roughness: 0.35, emissive: '#5a3e10', emissiveIntensity: 0.5 }),
+  lamp: new THREE.MeshBasicMaterial({ color: C.glow }),
+};
+const cliffRock = new THREE.MeshStandardMaterial({ color: '#1d2a2e', roughness: 1, flatShading: true });
+const highRock = new THREE.MeshStandardMaterial({ color: '#4a4d45', roughness: 1, flatShading: true }); // weathered grey for the high islands, so they catch the light
+const frondGeo = new THREE.PlaneGeometry(0.55, 3.2).translate(0, 1.6, 0);
+
+// A rough rock shape: a cylinder or cone whose sides are pushed in and out, so it reads as weathered stone.
+function crag(geo, seed, amount) {
+  const a = geo.attributes.position;
+  for (let i = 0; i < a.count; i++) {
+    const y = a.getY(i), k = 1 + Math.sin(y * 1.3 + seed) * amount + Math.sin(i * 12.9898 + seed) * amount * 0.6;
+    a.setX(i, a.getX(i) * k);
+    a.setZ(i, a.getZ(i) * k);
+  }
+  geo.computeVertexNormals();
+  return geo;
+}
+const mesaGeo = crag(new THREE.CylinderGeometry(6, 9, 16, 10, 5), 3, 0.12); // Island of Dreams: a lone sea cliff
+
+// Height of an isleGeo island's surface at (x, z), for setting things on it; sx, sy, sz: its scale.
+const topY = (x, z, [sx, sy, sz], drop = -1.2) => sy * Math.sqrt(Math.max(0, 1 - (x / sx) ** 2 - (z / sz) ** 2)) + drop - 0.25;
+
+function Palm({ position, scale = 1, lean = 0.15, turn = 0 }) {
+  return (
+    <group position={position} scale={scale} rotation={[0, turn, lean]}>
+      <mesh material={M.wood} position={[0, 2, 0]}><cylinderGeometry args={[0.12, 0.2, 4, 6]} /></mesh>
+      <group position={[0, 4, 0]}>
+        {Array.from({ length: 7 }, (_, i) => (
+          <mesh key={i} geometry={frondGeo} material={M.frond} rotation={[0, (i / 7) * Math.PI * 2, 1.15 + (i % 2) * 0.25]} />
+        ))}
+      </group>
+    </group>
+  );
+}
+
+// Island of Origins (and of Dreams, on its sea cliff): a lighthouse whose beam sweeps the water.
+// stage: the story section that brightens the beam; beach: a sandy shore with palms; bare: no island under it.
+function Lighthouse({ position, glowTex, still, stage, beach = false, bare = false }) {
   const beam = useRef(null);
   const beamMat = useRef(null);
   const geo = useMemo(() => isleGeo(4), []);
+  const sandGeo = useMemo(() => isleGeo(15), []);
+  const shader = useMemo(() => ({ ...beamShader, uniforms: THREE.UniformsUtils.clone(beamShader.uniforms) }), []);
   useFrame((_, dt) => {
     if (!still) beam.current.rotation.y += Math.min(dt, 0.05) * 0.7;
-    beamMat.current.uniforms.uOpacity.value = 0.18 + 0.3 * near(stageOf('journey'), 1.6);
+    beamMat.current.uniforms.uOpacity.value = 0.18 + 0.3 * near(stageOf(stage), 1.6);
   });
   return (
     <group position={position}>
-      <mesh geometry={geo} material={rock} scale={[13, 5, 10]} position={[0, -1.2, 0]} />
+      {!bare && <mesh geometry={geo} material={rock} scale={[13, 5, 10]} position={[0, -1.2, 0]} />}
+      {beach && (
+        <>
+          <mesh geometry={sandGeo} material={M.sand} scale={[16, 1.3, 12.5]} position={[0, -0.9, 0]} />
+          {[[9, 4, 0.2], [10, -3, -0.25], [-9.5, 5, 0.3], [4, 8, 0.15]].map(([x, z, lean], i) => (
+            <Palm key={i} position={[x, topY(x, z, [13, 5, 10]) + 0.2, z]} lean={lean} turn={i * 1.9} scale={0.9 + (i % 2) * 0.25} />
+          ))}
+        </>
+      )}
       <mesh position={[0, 7, 0]}>
         <cylinderGeometry args={[0.9, 1.5, 9, 14]} />
         <meshStandardMaterial color="#cbbfa5" roughness={0.9} />
@@ -241,7 +481,7 @@ function Lighthouse({ position, glowTex, still }) {
         {/* Cone apex at the lamp, opening outward. */}
         <mesh rotation={[0, 0, Math.PI / 2]} position={[15, 0, 0]}>
           <coneGeometry args={[3.2, 30, 20, 1, true]} />
-          <shaderMaterial ref={beamMat} args={[beamShader]} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} transparent depthWrite={false} />
+          <shaderMaterial ref={beamMat} args={[shader]} side={THREE.DoubleSide} blending={THREE.AdditiveBlending} transparent depthWrite={false} />
         </mesh>
       </group>
       <pointLight position={[0, 12, 0]} color={C.glow} intensity={60} distance={45} decay={1.6} />
@@ -249,7 +489,136 @@ function Lighthouse({ position, glowTex, still }) {
   );
 }
 
-// Treasure Island: the chest opens as the voyage reaches the projects, or when the pointer finds it.
+// Island of Knowledge: an ancient academy, a colonnaded hall beside a domed library, lamplight within.
+function Academy({ position, glowTex }) {
+  const geo = useMemo(() => isleGeo(11), []);
+  const cols = [];
+  for (const x of [-3, -1.5, 0, 1.5, 3]) for (const z of [-1.7, 1.7]) cols.push([x, z]);
+  return (
+    <group position={position} rotation={[0, 0.6, 0]}>
+      <mesh geometry={geo} material={rock} scale={[12, 4, 10]} position={[0, -1.2, 0]} />
+      <group position={[-1.5, 2.3, 0]}>
+        <mesh material={M.stone} position={[0, 0.3, 0]}><boxGeometry args={[8, 0.6, 5]} /></mesh>
+        <mesh material={M.stone} position={[0, 0.75, 0]}><boxGeometry args={[7.2, 0.3, 4.3]} /></mesh>
+        {cols.map(([x, z]) => (
+          <mesh key={`${x}${z}`} material={M.stone} position={[x, 2.4, z]}><cylinderGeometry args={[0.22, 0.26, 3, 8]} /></mesh>
+        ))}
+        <mesh material={M.stone} position={[0, 4.05, 0]}><boxGeometry args={[7.4, 0.3, 4.6]} /></mesh>
+        {[1, -1].map((sd) => (
+          <mesh key={sd} material={M.stone} position={[0, 4.7, sd * 1.15]} rotation={[sd * 0.5, 0, 0]}><boxGeometry args={[7.6, 0.2, 2.75]} /></mesh>
+        ))}
+        <sprite position={[0, 2.2, 0]} scale={5}><spriteMaterial map={glowTex} color={C.glow} opacity={0.7} {...glowProps} /></sprite>
+      </group>
+      <group position={[4.6, 2.1, -0.6]}>
+        <mesh material={M.stone} position={[0, 1.6, 0]}><cylinderGeometry args={[1.8, 1.9, 3.2, 16]} /></mesh>
+        <mesh material={M.patina} position={[0, 3.2, 0]}><sphereGeometry args={[1.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
+        {[0, 1, 2, 3].map((i) => (
+          <mesh key={i} material={M.lamp} position={[Math.sin(i * 0.8 - 0.4) * 1.86, 1.8, Math.cos(i * 0.8 - 0.4) * 1.86]} rotation={[0, i * 0.8 - 0.4, 0]}>
+            <planeGeometry args={[0.35, 0.8]} />
+          </mesh>
+        ))}
+      </group>
+      <pointLight position={[0, 4, 2]} color={C.glow} intensity={25} distance={16} decay={1.6} />
+    </group>
+  );
+}
+
+// Water falling down a cliff face: bright streaks sliding down, broken up and fading at the edges.
+const fallShader = {
+  uniforms: { uTime: { value: 0 } },
+  vertexShader: /* glsl */ `varying vec2 vUv; void main() { vUv = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform float uTime; varying vec2 vUv;
+    float h(vec2 p) { return fract(sin(dot(p, vec2(127.1, 311.7))) * 43758.5453); }
+    void main() {
+      vec2 c = vec2(floor(vUv.x * 14.0), floor(vUv.y * 6.0 + uTime * 2.4 + h(vec2(floor(vUv.x * 14.0), 0.0)) * 6.0));
+      float streak = 0.45 + 0.55 * h(c);
+      float edge = smoothstep(0.0, 0.18, vUv.x) * smoothstep(1.0, 0.82, vUv.x);
+      gl_FragColor = vec4(mix(vec3(0.42, 0.6, 0.62), vec3(0.85, 0.92, 0.92), streak), edge * (0.55 + 0.35 * streak));
+    }`,
+};
+
+// Island of Abilities: lush and tropical, palms on the shore, jungle on the slopes, a waterfall off a cliff.
+function Tropical({ position, still, glowTex }) {
+  const geo = useMemo(() => isleGeo(12), []);
+  const sandGeo = useMemo(() => isleGeo(13), []);
+  const fall = useRef(null);
+  const shader = useMemo(() => ({ ...fallShader, uniforms: THREE.UniformsUtils.clone(fallShader.uniforms) }), []);
+  const cliff = useMemo(() => crag(new THREE.CylinderGeometry(2.6, 4.2, 9, 9, 4), 7, 0.1), []);
+  const trees = useMemo(() => Array.from({ length: 11 }, (_, i) => {
+    const a = i * 2.4, f = 0.25 + (i % 4) * 0.15;
+    const x = Math.cos(a) * 14 * f, z = Math.sin(a) * 11 * f;
+    return [x, topY(x, z, [14, 6, 11]), z, 1.1 + (i % 3) * 0.35, 3 + (i % 3)];
+  }), []);
+  useFrame((_, dt) => { if (!still) fall.current.uniforms.uTime.value += Math.min(dt, 0.05); });
+  return (
+    <group position={position} rotation={[0, 0.75, 0]}>
+      <mesh geometry={sandGeo} material={M.sand} scale={[16.5, 1.4, 13]} position={[0, -1, 0]} />
+      <mesh geometry={geo} material={M.grass} scale={[14, 6, 11]} position={[0, -1.2, 0]} />
+      {trees.map(([x, y, z, r, h], i) => (
+        <mesh key={i} material={M.jungle} position={[x, y + h / 2, z]}><coneGeometry args={[r, h, 7]} /></mesh>
+      ))}
+      {[[11, 4], [12, -2], [-11, 5], [-12, -3], [5, 8.5], [-4, -8.8]].map(([x, z], i) => (
+        <Palm key={i} position={[x, topY(x, z, [14, 6, 11]) + 0.1, z]} lean={0.2 + (i % 3) * 0.08} turn={i * 1.3} scale={0.9 + (i % 2) * 0.2} />
+      ))}
+      <mesh geometry={cliff} material={cliffRock} position={[0, 7.5, 2]} />
+      <mesh position={[0, 7.4, 5.75]}>
+        <planeGeometry args={[1.5, 8.6]} />
+        <shaderMaterial ref={fall} args={[shader]} transparent depthWrite={false} side={THREE.DoubleSide} />
+      </mesh>
+      <sprite position={[0, 3.4, 6.4]} scale={[5, 2.5, 1]}><spriteMaterial map={glowTex} color="#cfe3e3" opacity={0.5} {...glowProps} /></sprite>
+    </group>
+  );
+}
+
+// Island of Achievements: a high mountain crowned with a gilded obelisk that catches the light.
+function Summit({ position, glowTex }) {
+  const mountain = useMemo(() => crag(new THREE.ConeGeometry(15, 24, 12, 6), 11, 0.2), []);
+  return (
+    <group position={position}>
+      <mesh geometry={mountain} material={highRock} position={[0, 10, 0]} />
+      <group position={[0, 21.6, 0]}>
+        <mesh material={M.stone} position={[0, 0.4, 0]}><boxGeometry args={[3, 0.8, 3]} /></mesh>
+        <mesh material={M.stone} position={[0, 4.3, 0]} rotation={[0, Math.PI / 4, 0]}><cylinderGeometry args={[0.5, 0.95, 7, 4]} /></mesh>
+        <mesh material={M.gold} position={[0, 8.35, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[0.55, 1.1, 4]} /></mesh>
+        <sprite position={[0, 8.4, 0]} scale={7}><spriteMaterial map={glowTex} color={C.glow} opacity={0.8} {...glowProps} /></sprite>
+        <pointLight position={[0, 8.5, 0]} color={C.glow} intensity={30} distance={22} decay={1.6} />
+      </group>
+    </group>
+  );
+}
+
+// Final Destination: a quiet harbour, a wooden dock reaching out toward the arriving ship, lamps lit at its end.
+function Harbour({ position, glowTex }) {
+  const geo = useMemo(() => isleGeo(14), []);
+  const facing = Math.atan2(-position[0], -position[2]); // the dock points back toward where the voyage began
+  return (
+    <group position={position} rotation={[0, facing, 0]}>
+      <mesh geometry={geo} material={rock} scale={[9, 2.5, 7]} position={[0, -1.2, 0]} />
+      <mesh material={M.wood} position={[0, 0.9, 11]}><boxGeometry args={[2.2, 0.18, 12]} /></mesh>
+      {[6, 8.5, 11, 13.5, 16].flatMap((z) => [-1, 1].map((x) => (
+        <mesh key={`${x}${z}`} material={M.wood} position={[x, -0.1, z]}><cylinderGeometry args={[0.12, 0.14, 2.4, 6]} /></mesh>
+      )))}
+      {[-1, 1].map((x) => (
+        <group key={x} position={[x * 0.95, 0.9, 16.6]}>
+          <mesh material={M.wood} position={[0, 1, 0]}><cylinderGeometry args={[0.05, 0.06, 2, 5]} /></mesh>
+          <mesh material={M.lamp} position={[0, 2.1, 0]}><sphereGeometry args={[0.14, 8, 6]} /></mesh>
+          <sprite position={[0, 2.1, 0]} scale={2.2}><spriteMaterial map={glowTex} color={C.glow} {...glowProps} /></sprite>
+        </group>
+      ))}
+      <group position={[0, 1.1, 1.5]}>
+        <mesh material={M.wood} position={[0, 1, 0]}><boxGeometry args={[3, 2, 2.4]} /></mesh>
+        {[1, -1].map((sd) => (
+          <mesh key={sd} material={M.wood} position={[0, 2.35, sd * 0.68]} rotation={[sd * 0.6, 0, 0]}><boxGeometry args={[3.3, 0.12, 1.7]} /></mesh>
+        ))}
+        <mesh material={M.lamp} position={[0.6, 1.1, 1.21]}><planeGeometry args={[0.5, 0.6]} /></mesh>
+      </group>
+      <pointLight position={[0, 3, 16]} color={C.glow} intensity={14} distance={12} decay={1.6} />
+    </group>
+  );
+}
+
+// Island of Discoveries: ruins round the chest, which opens as the voyage reaches the projects, or when the pointer finds it.
 function TreasureIsland({ position, glowTex }) {
   const lid = useRef(null);
   const light = useRef(null);
@@ -286,6 +655,15 @@ function TreasureIsland({ position, glowTex }) {
   return (
     <group position={position}>
       <mesh geometry={geo} material={rock} scale={[9, 3.4, 7]} position={[0, -0.9, 0]} />
+      {/* Ruins: broken columns of an older temple, one fallen, an arch still standing behind. */}
+      {[[-3, -1.8, 2.4], [3, -1.4, 1.5], [-3.6, 1.6, 3.1], [1.6, -2.8, 1.1]].map(([x, z, h]) => (
+        <mesh key={`${x}${z}`} material={M.stone} position={[x, topY(x, z, [9, 3.4, 7], -0.9) + h / 2, z]}><cylinderGeometry args={[0.28, 0.32, h, 8]} /></mesh>
+      ))}
+      <mesh material={M.stone} position={[2.6, topY(2.6, 1.8, [9, 3.4, 7], -0.9) + 0.3, 1.8]} rotation={[0, 0.7, Math.PI / 2]}><cylinderGeometry args={[0.28, 0.3, 3, 8]} /></mesh>
+      <group position={[0, topY(0, -3.2, [9, 3.4, 7], -0.9), -3.2]}>
+        {[-1.3, 1.3].map((x) => <mesh key={x} material={M.stone} position={[x, 1.6, 0]}><boxGeometry args={[0.6, 3.2, 0.6]} /></mesh>)}
+        <mesh material={M.stone} position={[0, 3.4, 0]}><boxGeometry args={[3.4, 0.5, 0.7]} /></mesh>
+      </group>
       <group
         position={[0, 2.5, 0]}
         scale={2.2}

@@ -66,6 +66,7 @@ export default function Hero({ ready }) {
           <a href="#about" className="btn btn--primary btn--begin" onClick={begin}>
             <span>Begin the adventure</span>
           </a>
+          <button className="btn btn--ghost" onClick={() => { sound.tick(); window.dispatchEvent(new Event('open-map')); }}>Explore the islands</button>
           <a href="#about" className="btn btn--ghost" onClick={go('#about')}>About me</a>
           <a href="#projects" className="btn btn--ghost" onClick={go('#projects')}>Projects</a>
           <a href="#contact" className="btn btn--ghost" onClick={go('#contact')}>Contact →</a>

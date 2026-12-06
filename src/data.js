@@ -113,6 +113,20 @@ export const interests = [
   { title: 'One Piece', line: 'A crew chasing an impossible goal and refusing to quit. Hard not to be inspired.' },
 ];
 
+// Career goals: now and someday, plus the wider aspirations.
+export const goals = [
+  { tag: 'Now', title: 'Secure a job and gain real industry experience.', body: "Practical work, real problems, people who know more than me. That's the next step." },
+  { tag: 'Someday', title: 'Know enough, and be independent enough, to build something of my own.', body: 'Not a deadline. A place the knowledge and experience should eventually lead.' },
+];
+
+export const aspirations = [
+  'Become independent',
+  'Become capable',
+  'Explore different career paths',
+  'Gain experience through challenging opportunities',
+  'Keep learning and growing',
+];
+
 export const opportunities = [
   'Internships across different fields',
   'Onsite opportunities',

@@ -4,7 +4,7 @@ let out = null;
 let on = false;
 let stopAmbience = null;
 let noiseBuf = null;
-let weather = { rain: 0, sea: 0.8 }; // set from the weather picker; starts sunny
+let weather = { rain: 0, sea: 1.1 }; // set from the weather picker; starts in the forgotten mist
 let rainGain = null;
 let windGain = null;
 

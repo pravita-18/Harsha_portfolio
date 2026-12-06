@@ -1,11 +1,5 @@
 import { IslandTitle } from '../world.jsx';
-const aspirations = [
-  'Become independent',
-  'Become capable',
-  'Explore different career paths',
-  'Gain experience through challenging opportunities',
-  'Keep learning and growing',
-];
+import { goals, aspirations } from '../data.js';
 
 export default function Goals() {
   return (
@@ -19,16 +13,13 @@ export default function Goals() {
         </p>
 
         <div className="goals__grid" data-stagger>
-          <article className="goal">
-            <span className="goal__tag">Now</span>
-            <h3>Secure a job and gain real industry experience.</h3>
-            <p>Practical work, real problems, people who know more than me. That's the next step.</p>
-          </article>
-          <article className="goal goal--far">
-            <span className="goal__tag">Someday</span>
-            <h3>Know enough, and be independent enough, to build something of my own.</h3>
-            <p>Not a deadline. A place the knowledge and experience should eventually lead.</p>
-          </article>
+          {goals.map((g, i) => (
+            <article key={g.tag} className={`goal ${i ? 'goal--far' : ''}`}>
+              <span className="goal__tag">{g.tag}</span>
+              <h3>{g.title}</h3>
+              <p>{g.body}</p>
+            </article>
+          ))}
         </div>
 
         <ol className="paths" data-stagger>

@@ -12,6 +12,7 @@ import Beyond from './components/Beyond.jsx';
 import Opportunities from './components/Opportunities.jsx';
 import Contact from './components/Contact.jsx';
 import Secrets from './components/Secrets.jsx';
+import Explore from './components/Explore.jsx';
 import { ShipIcon } from './world.jsx';
 
 // Three.js + React Three Fiber load in their own chunk, after the page itself.
@@ -80,6 +81,7 @@ export default function App() {
         <Suspense fallback={null}><World onReady={onReady} entered={entered} /></Suspense>
       </WorldBoundary>
       <Secrets />
+      <Explore />
       <Cursor />
       <Nav />
       <div className="voyage-wipe" aria-hidden="true"><ShipIcon className="voyage-wipe__ship" /></div>

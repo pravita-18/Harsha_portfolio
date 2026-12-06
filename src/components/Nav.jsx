@@ -1,6 +1,6 @@
 import { useEffect, useRef, useState } from 'react';
-import { islands, isle, ShipIcon } from '../world.jsx';
-import { voyageTo, stopScroll } from '../motion.js';
+import { islands, isle, isles, exploreIsle, lanes, START, ShipIcon } from '../world.jsx';
+import { voyageTo, stopScroll, reducedMotion } from '../motion.js';
 import { sound } from '../sound.js';
 
 // The Open Sea (hero) is where the voyage starts, so only the islands after it count toward progress.
@@ -43,80 +43,131 @@ function Rose({ x, y, r }) {
   );
 }
 
-function WorldMap({ open, onClose, active, found, onGo }) {
+// Each island's mark on the chart, drawn round its position in ink.
+const GLYPHS = {
+  origins: 'M-4 10 L-2.5 -9 L2.5 -9 L4 10 Z M-3.5 -9 H3.5 M0 -9 V-13 M-6 -15 L-3 -13 M6 -15 L3 -13',
+  knowledge: 'M-13 -5 L0 -13 L13 -5 Z M-9 -5 V8 M-3 -5 V8 M3 -5 V8 M9 -5 V8 M-14 9 H14',
+  abilities: 'M0 11 Q2 1 -1 -7 M-1 -7 Q-8 -10 -12 -3 M-1 -7 Q6 -11 11 -4 M-1 -7 Q-4 -14 -9 -14 M-1 -7 Q4 -14 8 -14 M7 0 V11 M9 0 V11',
+  discoveries: 'M-9 9 V-3 M-5 9 V-8 M3 9 V1 M8 9 V-5 M-11 -8 H-3 M-12 10 H12',
+  achievements: 'M-15 11 L-4 -7 L1 0 L6 -5 L16 11 Z M-4 -7 V-15 M-6 -7 H-2',
+  dreams: 'M-10 12 L-8 -1 L8 -1 L10 12 M-2 -1 L-1.5 -10 L1.5 -10 L2 -1 M0 -10 V-13 M-5 -14 L-2 -12 M5 -14 L2 -12',
+  final: 'M-12 3 H12 M-12 7 H12 M-9 3 V11 M-3 3 V11 M3 3 V11 M9 3 V11 M-10 -1 V-10 L-6 -14 L-2 -10 V-1 Z',
+};
+
+// The chart of the seven islands. Choosing one glides the ship marker there, then the chart closes
+// and the 3D ship sets sail (explore-go). Tells the 3D world when it opens and closes (explore-map).
+function WorldMap({ open, onClose }) {
   const ref = useRef(null);
   const [portrait, setPortrait] = useState(() => window.matchMedia('(max-width: 700px)').matches);
+  const [here, setHere] = useState('start'); // where the ship is: 'start' or an island id
+  const [visited, setVisited] = useState(() => new Set());
+  const [picking, setPicking] = useState(null);
 
   useEffect(() => {
     const mq = window.matchMedia('(max-width: 700px)');
     const on = () => setPortrait(mq.matches);
     mq.addEventListener('change', on);
-    return () => mq.removeEventListener('change', on);
+    const go = (e) => setHere(e.detail);
+    const exit = () => setHere('start');
+    const arrived = (e) => setVisited((v) => new Set(v).add(e.detail));
+    window.addEventListener('explore-go', go);
+    window.addEventListener('explore-exit', exit);
+    window.addEventListener('explore-arrived', arrived);
+    return () => {
+      mq.removeEventListener('change', on);
+      window.removeEventListener('explore-go', go);
+      window.removeEventListener('explore-exit', exit);
+      window.removeEventListener('explore-arrived', arrived);
+    };
   }, []);
 
   useEffect(() => {
     const d = ref.current;
     if (open && !d.open) { d.showModal(); stopScroll(true); }
     if (!open && d.open) d.close();
+    window.dispatchEvent(new CustomEvent('explore-map', { detail: open }));
   }, [open]);
+
+  const choose = (id) => {
+    if (picking) return;
+    sound.whoosh();
+    setPicking(id); // the marker glides along the route first
+    setTimeout(() => {
+      setPicking(null);
+      ref.current.close();
+      window.dispatchEvent(new CustomEvent('explore-go', { detail: id }));
+    }, reducedMotion() || id === here ? 0 : 950);
+  };
 
   const key = portrait ? 'P' : 'L';
   const [W, H] = portrait ? [600, 900] : [1000, 620];
-  const here = isle(active) ?? islands[0];
+  const at = (id) => (id === 'start' ? START[key] : exploreIsle(id)[key]);
   const pos = (p) => ({ left: `${(p[0] / W) * 100}%`, top: `${(p[1] / H) * 100}%` });
+  // A sea lane: a gentle arc between two points.
+  const lane = (a, b) => {
+    const [p, q] = [at(a), at(b)];
+    const c = [(p[0] + q[0]) / 2 - (q[1] - p[1]) * 0.12, (p[1] + q[1]) / 2 + (q[0] - p[0]) * 0.12];
+    return `M${p.map(r1).join(' ')}Q${c.map(r1).join(' ')} ${q.map(r1).join(' ')}`;
+  };
 
   return (
     <dialog
       ref={ref}
       className="chart"
       aria-labelledby="chart-title"
-      onClose={() => { stopScroll(false); onClose(); }}
+      onClose={() => {
+        if (!document.documentElement.classList.contains('is-exploring')) stopScroll(false);
+        onClose();
+      }}
       onClick={(e) => e.target === ref.current && ref.current.close()}
     >
       <div className="chart__paper" data-lenis-prevent>
         <header className="chart__head">
-          <h2 id="chart-title">Chart of the Known Isles</h2>
-          <p>{found.size} of {charted.length} islands charted · choose your next destination</p>
+          <h2 id="chart-title">Chart of the Forgotten Isles</h2>
+          <p>{visited.size} of {isles.length} islands explored · choose an island and the ship will sail there</p>
           <button className="chart__close" onClick={() => ref.current.close()} aria-label="Close map">×</button>
         </header>
         <div className="chart__sea" style={{ aspectRatio: `${W} / ${H}` }}>
           <svg viewBox={`0 0 ${W} ${H}`} aria-hidden="true">
-            <path className="chart__route" d={curve(islands.map((i) => i[key]), false)} />
-            {charted.map((isl, i) => {
-              const d = coast(isl[key], i + 1, 40 + (i % 3) * 9);
+            {lanes.map(([a, b]) => <path key={a + b} className="chart__route" d={lane(a, b)} />)}
+            {picking && picking !== here && <path className="chart__route chart__route--active" d={lane(here, picking)} />}
+            {isles.map((isl, i) => {
+              const d = coast(isl[key], i + 1, 34 + (i % 3) * 8);
               return (
-                <g key={isl.id} className={found.has(isl.id) ? 'is-found' : ''}>
+                <g key={isl.id} className={visited.has(isl.id) ? 'is-found' : ''}>
                   <path className="chart__shoal" d={d} />
                   <path className="chart__isle" d={d} />
+                  <path className="chart__glyph" d={GLYPHS[isl.id]} transform={`translate(${isl[key][0]} ${isl[key][1] - 30})`} />
                 </g>
               );
             })}
             <Rose x={portrait ? W - 80 : W - 90} y={portrait ? H - 90 : 90} r={portrait ? 46 : 52} />
           </svg>
-          {islands.map((isl) => (
+          {isles.map((isl) => (
             <button
               key={isl.id}
-              className={`chart__spot ${found.has(isl.id) ? 'is-found' : ''} ${isl.id === 'projects' ? 'is-x' : ''}`}
+              className={`chart__spot ${visited.has(isl.id) ? 'is-found' : ''}`}
               style={pos(isl[key])}
-              onClick={() => onGo(isl.id)}
-              aria-current={active === isl.id ? 'location' : undefined}
+              onClick={() => choose(isl.id)}
+              disabled={!!picking}
+              aria-current={here === isl.id ? 'location' : undefined}
             >
               <span className="chart__mark" aria-hidden="true" />
               <strong>{isl.name}</strong>
               <small>
-                {isl.was}
-                <span className="sr-only">{isl.id === 'home' ? '' : found.has(isl.id) ? ', charted' : ', not yet visited'}</span>
+                {isl.purpose}
+                <span className="sr-only">{visited.has(isl.id) ? ', explored' : ', not yet explored'}</span>
               </small>
             </button>
           ))}
-          <ShipIcon className="chart__ship" style={pos(here[key])} />
+          <ShipIcon className="chart__ship" style={pos(at(picking ?? here))} />
         </div>
       </div>
     </dialog>
   );
 }
 
-const WEATHERS = [['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
+const WEATHERS = [['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
 
 export default function Nav() {
   const [active, setActive] = useState('home');
@@ -125,8 +176,22 @@ export default function Nav() {
   const [toast, setToast] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
-  const [weather, setWeather] = useState('sunny');
+  const [weather, setWeather] = useState('forgotten');
+  const [exploring, setExploring] = useState(null); // the island being sailed to or explored, if any
+  useEffect(() => {
+    const go = (e) => setExploring(exploreIsle(e.detail)?.name ?? null);
+    const exit = () => setExploring(null);
+    window.addEventListener('explore-go', go);
+    window.addEventListener('explore-exit', exit);
+    return () => { window.removeEventListener('explore-go', go); window.removeEventListener('explore-exit', exit); };
+  }, []);
   useEffect(() => { document.documentElement.dataset.weather = weather; }, [weather]); // lets the CSS lift the night overlays by day
+  // The island card's "Return to map" (and the hero) open the chart.
+  useEffect(() => {
+    const open = () => setMapOpen(true);
+    window.addEventListener('open-map', open);
+    return () => window.removeEventListener('open-map', open);
+  }, []);
   // The gate can switch sound on too, so follow the sound module rather than only our own button.
   useEffect(() => {
     const sync = () => setSoundOn(sound.on);
@@ -194,7 +259,6 @@ export default function Nav() {
     voyageTo(`#${id}`);
   };
 
-  const travel = (id) => { setMapOpen(false); go(null, id); };
 
   return (
     <>
@@ -204,7 +268,7 @@ export default function Nav() {
         </a>
         <p className="nav__where">
           <small>Now exploring</small>
-          <span>{isle(active)?.name ?? islands[0].name}</span>
+          <span>{exploring ?? isle(active)?.name ?? islands[0].name}</span>
         </p>
         <div className="nav__tools">
           <p className="nav__progress">
@@ -275,7 +339,7 @@ export default function Nav() {
         <span className="sr-only">Open the world map</span>
       </button>
 
-      <WorldMap open={mapOpen} onClose={() => setMapOpen(false)} active={active} found={found} onGo={travel} />
+      <WorldMap open={mapOpen} onClose={() => setMapOpen(false)} />
 
       <div className="toast-region" aria-live="polite">
         {toast && (

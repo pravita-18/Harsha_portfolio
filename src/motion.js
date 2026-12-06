@@ -30,25 +30,32 @@ export function scrollToTarget(target) {
   else el.scrollIntoView({ behavior: reducedMotion() ? 'auto' : 'smooth' });
 }
 
+// Fog rolls in, `during` runs while the screen is hidden (camera cuts, jumps), fog clears.
+export function fogCut(during) {
+  const wipe = document.querySelector('.voyage-wipe');
+  if (reducedMotion() || !wipe) { during(); return; }
+  gsap.timeline()
+    .to(wipe, { autoAlpha: 1, duration: 0.45, ease: 'power2.in' })
+    .add(during)
+    .to(wipe, { autoAlpha: 0, duration: 0.8, ease: 'power2.out' }, '+=0.15');
+}
+
+// Jump straight to a part of the page (meant for behind the fog) and move keyboard focus there.
+export function jumpTo(target) {
+  const el = typeof target === 'string' ? document.querySelector(target) : target;
+  if (!el) return;
+  if (reducedMotion()) scrollToTarget(el);
+  else if (lenis) lenis.scrollTo(el, { immediate: true, force: true });
+  else el.scrollIntoView();
+  ScrollTrigger.update();
+  el.setAttribute('tabindex', '-1');
+  el.focus({ preventScroll: true }); // keyboard and screen-reader users land on the island too
+}
+
 // Island-to-island travel: fog rolls in, the camera cuts to the destination, fog clears.
 export function voyageTo(target) {
   const el = typeof target === 'string' ? document.querySelector(target) : target;
-  const wipe = document.querySelector('.voyage-wipe');
-  if (!el) return;
-  const arrive = () => {
-    el.setAttribute('tabindex', '-1');
-    el.focus({ preventScroll: true }); // keyboard and screen-reader users land on the island too
-  };
-  if (reducedMotion() || !wipe) { scrollToTarget(el); arrive(); return; }
-  gsap.timeline()
-    .to(wipe, { autoAlpha: 1, duration: 0.45, ease: 'power2.in' })
-    .add(() => {
-      if (lenis) lenis.scrollTo(el, { immediate: true, force: true });
-      else el.scrollIntoView();
-      ScrollTrigger.update();
-      arrive();
-    })
-    .to(wipe, { autoAlpha: 0, duration: 0.8, ease: 'power2.out' }, '+=0.15');
+  if (el) fogCut(() => jumpTo(el));
 }
 
 export function stopScroll(stop) {
