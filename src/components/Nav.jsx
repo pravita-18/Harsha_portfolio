@@ -167,7 +167,7 @@ function WorldMap({ open, onClose }) {
   );
 }
 
-const WEATHERS = [['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
+const WEATHERS = [['tropical', 'Tropical day'], ['forgotten', 'Forgotten mist'], ['sunny', 'Sunny'], ['sunset', 'Sunset'], ['fog', 'Fog'], ['rain', 'Rain'], ['storm', 'Ocean storm']];
 
 export default function Nav() {
   const [active, setActive] = useState('home');
@@ -176,7 +176,7 @@ export default function Nav() {
   const [toast, setToast] = useState(null);
   const [mapOpen, setMapOpen] = useState(false);
   const [soundOn, setSoundOn] = useState(false);
-  const [weather, setWeather] = useState('forgotten');
+  const [weather, setWeather] = useState('tropical');
   const [exploring, setExploring] = useState(null); // the island being sailed to or explored, if any
   useEffect(() => {
     const go = (e) => setExploring(exploreIsle(e.detail)?.name ?? null);

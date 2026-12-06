@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useRef } from 'react';
 import { Canvas, useFrame, useThree } from '@react-three/fiber';
 import * as THREE from 'three';
-import { createWorld, islandGeo, C, WEATHER, HEADING } from './worldScene.js';
+import { createWorld, C, WEATHER, HEADING } from './worldScene.js';
 import { islands, isles, exploreIsle } from '../world.jsx';
 import { gsap, reducedMotion } from '../motion.js';
 import { sound } from '../sound.js';
@@ -136,11 +136,11 @@ function Voyage({ still, small, onReady, scrim, entered }) {
   const bell = useRef(0);
 
   // The weather picked in the nav; the scene eases into it.
-  const weather = useRef('forgotten');
+  const weather = useRef('tropical');
   useEffect(() => {
     const pick = (e) => {
       weather.current = e.detail;
-      const w = WEATHER[e.detail] || WEATHER.forgotten;
+      const w = WEATHER[e.detail] || WEATHER.tropical;
       sound.setWeather(w.rain, w.sea);
       invalidate();
     };
@@ -215,7 +215,8 @@ function Voyage({ still, small, onReady, scrim, entered }) {
 
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05); // clamp so returning to the tab doesn't jump
-    if (!still) t.current += dt;
+    if (!still) { t.current += dt; uLife.value += dt; }
+    uDay.value += ((DAY.has(weather.current) ? 1 : 0) - uDay.value) * (still ? 1 : Math.min(1, dt * 0.8));
 
     if (!fired.current) {
       fired.current = true;
@@ -356,7 +357,13 @@ function Voyage({ still, small, onReady, scrim, entered }) {
         <TreasureIsland position={AT.discoveries} glowTex={world.glowTex} />
         <Summit position={AT.achievements} glowTex={world.glowTex} />
         <group position={AT.dreams}>
-          <mesh material={highRock} geometry={mesaGeo} position={[0, 6.5, 0]} />
+          <mesh material={landMat} geometry={mesaGeo} position={[0, 6.5, 0]} />
+          <mesh material={M.grass} position={[0, 14.6, 0]}><cylinderGeometry args={[6.3, 6.6, 0.8, 10]} /></mesh>{/* a sheer volcanic cliff, green on top */}
+          <Land size={[11, 1.6, 11]} />
+          <PalmGrove land={[11, 1.6, 11]} count={6} />
+          <Hovering glowTex={world.glowTex} rocks={[[11, 11, 3, 1.6], [-9, 15, -4, 1.1], [3, 19, -10, 0.8]]} />
+          <Motes position={[0, 8, 0]} spread={[11, 14, 11]} count={45} color="#d9e8ff" />
+          <Shore size={[11, 11]} />
           <Lighthouse position={[0, 12, 0]} glowTex={world.glowTex} still={still} stage="goals" bare />
         </group>
         <Harbour position={AT.final} glowTex={world.glowTex} />
@@ -367,8 +374,6 @@ function Voyage({ still, small, onReady, scrim, entered }) {
 }
 
 // shortcut: landmark geometries and materials live for the whole visit, so they are not disposed on unmount.
-const rock = new THREE.MeshStandardMaterial({ color: '#0b1d27', roughness: 1 });
-const isleGeo = (seed) => islandGeo((g) => g, seed);
 const glowProps = { blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false };
 const towerR = (y) => 1.5 - ((y - 2.5) / 9) * 0.6; // tower radius at height y
 
@@ -392,21 +397,46 @@ const beamShader = {
     }`,
 };
 
+// A palm frond: a midrib with leaflets drawn into a texture (cut out with alphaTest), bent so it droops.
+const frondTex = (() => {
+  const c = document.createElement('canvas');
+  c.width = 64; c.height = 256;
+  const g = c.getContext('2d');
+  for (let y = 6; y < 252; y += 5) {
+    const reach = 30 * Math.sin(Math.PI * Math.min(1, y / 240)) ** 0.6; // narrow at both ends
+    g.strokeStyle = ['#3f6b25', '#4f7f2c', '#5f8f34'][y % 3];
+    g.lineWidth = 2.2;
+    g.beginPath(); g.moveTo(32, y); g.lineTo(32 - reach, y + 14); g.moveTo(32, y); g.lineTo(32 + reach, y + 14); g.stroke();
+  }
+  g.strokeStyle = '#7a8a3a'; g.lineWidth = 2.5;
+  g.beginPath(); g.moveTo(32, 0); g.lineTo(32, 256); g.stroke();
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  return t;
+})();
 // Shared island materials, in the palette: weathered stone and wood, sand, dark tropical greens.
 const M = {
-  sand: new THREE.MeshStandardMaterial({ color: '#8a7a5c', roughness: 1 }),
-  grass: new THREE.MeshStandardMaterial({ color: '#25392b', roughness: 1 }),
-  jungle: new THREE.MeshStandardMaterial({ color: '#1a2d21', roughness: 1, flatShading: true }),
-  frond: new THREE.MeshStandardMaterial({ color: '#2c4a2e', roughness: 0.9, side: THREE.DoubleSide }),
+  // Greens carry a faint glow of their own: bioluminescent, so the islands stay alive in the dark.
+  grass: new THREE.MeshStandardMaterial({ color: '#4f7f35', roughness: 1 }),
+  jungle: new THREE.MeshStandardMaterial({ color: '#2b5a2a', roughness: 1 }),
+  frond: new THREE.MeshStandardMaterial({ map: frondTex, alphaTest: 0.5, roughness: 0.85, side: THREE.DoubleSide }),
   stone: new THREE.MeshStandardMaterial({ color: '#8d8977', roughness: 0.95 }),
   patina: new THREE.MeshStandardMaterial({ color: '#4d6b5e', roughness: 0.6, metalness: 0.3 }),
-  wood: new THREE.MeshStandardMaterial({ color: '#6b5c47', roughness: 0.95 }),
+  wood: new THREE.MeshStandardMaterial({ color: '#8a6f4e', roughness: 0.95 }),
+  coconut: new THREE.MeshStandardMaterial({ color: '#4a3a24', roughness: 0.8 }),
+  hull: new THREE.MeshStandardMaterial({ color: '#4a3b2a', roughness: 0.95, side: THREE.DoubleSide }),
   gold: new THREE.MeshStandardMaterial({ color: C.gold, metalness: 0.8, roughness: 0.35, emissive: '#5a3e10', emissiveIntensity: 0.5 }),
   lamp: new THREE.MeshBasicMaterial({ color: C.glow }),
 };
-const cliffRock = new THREE.MeshStandardMaterial({ color: '#1d2a2e', roughness: 1, flatShading: true });
-const highRock = new THREE.MeshStandardMaterial({ color: '#4a4d45', roughness: 1, flatShading: true }); // weathered grey for the high islands, so they catch the light
-const frondGeo = new THREE.PlaneGeometry(0.55, 3.2).translate(0, 1.6, 0);
+const cliffRock = new THREE.MeshStandardMaterial({ color: '#5c5347', roughness: 1, flatShading: true }); // dark volcanic basalt
+const highRock = new THREE.MeshStandardMaterial({ color: '#3f7d3b', roughness: 1, flatShading: true }); // green volcanic slopes of the high islands
+const frondGeo = (() => {
+  const g = new THREE.PlaneGeometry(1.5, 3.8, 1, 8).translate(0, 1.9, 0);
+  const p = g.attributes.position;
+  for (let i = 0; i < p.count; i++) { const v = p.getY(i) / 3.8; p.setZ(i, -1.5 * v * v); } // droops toward the tip
+  g.computeVertexNormals();
+  return g;
+})();
 
 // A rough rock shape: a cylinder or cone whose sides are pushed in and out, so it reads as weathered stone.
 function crag(geo, seed, amount) {
@@ -419,18 +449,281 @@ function crag(geo, seed, amount) {
   geo.computeVertexNormals();
   return geo;
 }
-const mesaGeo = crag(new THREE.CylinderGeometry(6, 9, 16, 10, 5), 3, 0.12); // Island of Dreams: a lone sea cliff
 
 // Height of an isleGeo island's surface at (x, z), for setting things on it; sx, sy, sz: its scale.
-const topY = (x, z, [sx, sy, sz], drop = -1.2) => sy * Math.sqrt(Math.max(0, 1 - (x / sx) ** 2 - (z / sz) ** 2)) + drop - 0.25;
+// ---- Island terrain. One height function shapes the ground and places everything on it.
+// Smooth value noise, summed over three scales (fbm), roughly in [-1, 1].
+const hash2 = (x, z) => { const h = Math.sin(x * 127.1 + z * 311.7) * 43758.5453; return h - Math.floor(h); };
+const vnoise = (x, z) => {
+  const ix = Math.floor(x), iz = Math.floor(z), fx = x - ix, fz = z - iz;
+  const ux = fx * fx * (3 - 2 * fx), uz = fz * fz * (3 - 2 * fz);
+  const a = hash2(ix, iz), b = hash2(ix + 1, iz), c = hash2(ix, iz + 1), d = hash2(ix + 1, iz + 1);
+  return (a + (b - a) * ux + (c - a) * uz + (a - b - c + d) * ux * uz) * 2 - 1;
+};
+const fbm = (x, z) => vnoise(x, z) * 0.55 + vnoise(x * 2.1, z * 2.1) * 0.3 + vnoise(x * 4.3, z * 4.3) * 0.15;
+const sstep = (a, b, x) => { const t = Math.min(1, Math.max(0, (x - a) / (b - a))); return t * t * (3 - 2 * t); };
+
+// Height of an island's ground at (x, z). size: [x radius, height, z radius] of the land. Hills with uneven
+// ridges inland, a sand shelf at the waterline, then a drop under the sea. Each size gets its own noise.
+function landY(x, z, [sx, sy, sz]) {
+  const r = Math.hypot(x / sx, z / sz), seed = sx * 7.3 + sz * 3.1;
+  const n = fbm(x * 0.16 + seed, z * 0.16 - seed);
+  const hills = sy * Math.pow(Math.max(0, 1 - r * r), 0.75) * (0.7 + 0.45 * n * Math.min(1, r * 1.4));
+  return hills + 0.5 * sstep(1.3, 1.0, r) - Math.max(0, r - 1.15) * 5 - 0.25;
+}
+const topY = (x, z, size) => landY(x, z, size) - 0.15; // set a little into the ground
+
+// Natural colour from height and steepness: wet sand at the waterline, dry sand, grass, rainforest,
+// bare rock on steep ground. geo must have normals; lift: its height offset in the island; steep: how flat ground
+// must be to stay green (lower keeps steep slopes forested); peak: height where it turns to bare rock, if any.
+const COL = { wet: new THREE.Color('#a89670'), sand: new THREE.Color('#e2d2a4'), grass: new THREE.Color('#5c8a3a'), forest: new THREE.Color('#2e5a28'), rock: new THREE.Color('#6e6352') };
+function paint(geo, lift = 0, steep = 0.82, peak = Infinity) {
+  const p = geo.attributes.position, nrm = geo.attributes.normal, col = new Float32Array(p.count * 3), c = new THREE.Color();
+  for (let i = 0; i < p.count; i++) {
+    const x = p.getX(i), y = p.getY(i) + lift, z = p.getZ(i), up = nrm.getY(i);
+    if (y < 0.2) c.copy(COL.wet).lerp(COL.sand, sstep(-0.3, 0.2, y));
+    else {
+      c.copy(COL.sand).lerp(COL.grass, sstep(0.45, 0.8, y));
+      c.lerp(COL.forest, sstep(0.75, 1.6, y) * (0.55 + 0.45 * (0.5 + 0.5 * fbm(x * 0.4, z * 0.4))));
+      const summit = peak < Infinity ? sstep(peak * 0.75, peak, y) : 0; // (Infinity would make the step NaN, painting black)
+      c.lerp(COL.rock, Math.max(sstep(steep, steep - 0.27, up) * sstep(0.6, 1.2, y), summit)); // cliffs, steep slopes, summits
+    }
+    col.set([c.r, c.g, c.b], i * 3);
+  }
+  geo.setAttribute('color', new THREE.BufferAttribute(col, 3));
+  return geo;
+}
+const landMat = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.95 });
+const mesaGeo = paint(crag(new THREE.CylinderGeometry(6, 9, 16, 20, 8), 3, 0.12), 6.5); // Island of Dreams: a lone sea cliff
+
+function Land({ size }) {
+  const geo = useMemo(() => {
+    const [sx, , sz] = size;
+    const g = new THREE.PlaneGeometry(sx * 2.8, sz * 2.8, 72, 72).rotateX(-Math.PI / 2);
+    const p = g.attributes.position;
+    for (let i = 0; i < p.count; i++) p.setY(i, landY(p.getX(i), p.getZ(i), size));
+    g.computeVertexNormals();
+    return paint(g);
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- an island's size never changes
+  return <mesh geometry={geo} material={landMat} />;
+}
+
+// ---- Life on the islands: magic that drifts, glows and breathes. One clock for all of it, advanced by the
+// voyage loop, so reduced motion freezes everything at once.
+const uLife = { value: 0 };
+// 1 in the daylight weathers: the shallows become a turquoise lagoon instead of a glow.
+const uDay = { value: 1 };
+const DAY = new Set(['tropical', 'sunny']);
+const TEAL = '#7ff0e0', GOLD = C.glow;
+const additive = { transparent: true, depthWrite: false, blending: THREE.AdditiveBlending };
+
+// Fireflies and magic motes: points wandering inside an ellipsoid of size `spread`, each twinkling on its own.
+function Motes({ position, spread, count = 40, color = TEAL, size = 1 }) {
+  const { geo, mat } = useMemo(() => {
+    const p = new Float32Array(count * 3), seed = new Float32Array(count);
+    for (let i = 0; i < count; i++) {
+      const a = Math.random() * Math.PI * 2, r = Math.sqrt(Math.random());
+      p.set([Math.cos(a) * r * spread[0], Math.random() * spread[1], Math.sin(a) * r * spread[2]], i * 3);
+      seed[i] = Math.random();
+    }
+    const g = new THREE.BufferGeometry();
+    g.setAttribute('position', new THREE.BufferAttribute(p, 3));
+    g.setAttribute('aSeed', new THREE.BufferAttribute(seed, 1));
+    const m = new THREE.ShaderMaterial({
+      ...additive,
+      uniforms: { uTime: uLife, uColor: { value: new THREE.Color(color) }, uSize: { value: size * Math.min(window.devicePixelRatio, 2) } },
+      vertexShader: /* glsl */ `
+        attribute float aSeed; uniform float uTime, uSize; varying float vA;
+        void main() {
+          vec3 p = position + vec3(sin(uTime * 0.6 + aSeed * 12.0), sin(uTime * 0.4 + aSeed * 7.0) * 0.6, cos(uTime * 0.5 + aSeed * 9.0)) * 1.2;
+          vec4 mv = modelViewMatrix * vec4(p, 1.0);
+          vA = 0.25 + 0.75 * pow(0.5 + 0.5 * sin(uTime * (1.5 + aSeed * 2.0) + aSeed * 30.0), 3.0);
+          gl_PointSize = uSize * 240.0 * (0.6 + aSeed) / -mv.z;
+          gl_Position = projectionMatrix * mv;
+        }`,
+      fragmentShader: /* glsl */ `
+        uniform vec3 uColor; varying float vA;
+        void main() { float a = smoothstep(0.5, 0.0, length(gl_PointCoord - 0.5)); a *= a * vA; gl_FragColor = vec4(uColor * a * 1.6, a); }`,
+    });
+    return { geo: g, mat: m };
+  }, []); // eslint-disable-line react-hooks/exhaustive-deps -- each island's motes are fixed, built once
+  return <points geometry={geo} material={mat} position={position} frustumCulled={false} />;
+}
+
+// Bioluminescent shallows: a soft ring of light round the shore that breathes, brighter in waves running round it.
+const shoreMat = new THREE.ShaderMaterial({
+  ...additive, side: THREE.DoubleSide,
+  uniforms: { uTime: uLife, uDay, uColor: { value: new THREE.Color(TEAL) }, uLagoon: { value: new THREE.Color('#47c9bd') } },
+  vertexShader: /* glsl */ `varying vec2 vP; void main() { vP = position.xz; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.0); }`,
+  fragmentShader: /* glsl */ `
+    uniform float uTime, uDay; uniform vec3 uColor, uLagoon; varying vec2 vP;
+    void main() {
+      float r = length(vP), ang = atan(vP.y, vP.x);
+      // Night: a glowing band that breathes, brighter in waves running round it.
+      float band = smoothstep(0.82, 0.97, r) * smoothstep(1.32, 1.0, r);
+      float pulse = 0.5 + 0.5 * sin(uTime * 0.9 + ang * 4.0 + sin(ang * 7.0 + uTime * 0.5) * 1.5);
+      vec3 night = uColor * band * (0.3 + 0.7 * pulse) * 0.85;
+      // Day: a turquoise lagoon from the beach out to the reef, white surf breaking along the reef edge.
+      float lagoon = smoothstep(0.8, 0.9, r) * smoothstep(1.34, 1.1, r);
+      float reef = 1.2 + 0.025 * sin(ang * 9.0 + uTime * 0.7);
+      float surf = smoothstep(0.035, 0.0, abs(r - reef)) * (0.6 + 0.4 * sin(ang * 23.0 - uTime * 1.6));
+      vec3 day = uLagoon * lagoon * 0.3 + vec3(0.85, 0.95, 0.95) * surf * 0.4;
+      gl_FragColor = vec4(mix(night, day, uDay), 1.0);
+    }`,
+});
+const shoreGeo = new THREE.RingGeometry(0.8, 1.35, 96, 1).rotateX(-Math.PI / 2);
+const Shore = ({ size }) => <mesh geometry={shoreGeo} material={shoreMat} scale={[size[0], 1, size[1]]} position={[0, 0.45, 0]} />;
+
+// Glowing plants: small bright caps with a halo, breathing slowly.
+const bloomMat = new THREE.MeshBasicMaterial({ color: TEAL });
+function Glowflora({ spots, glowTex }) {
+  const halo = useMemo(() => new THREE.SpriteMaterial({ map: glowTex, color: TEAL, ...additive, opacity: 0.5, fog: false }), [glowTex]);
+  useFrame(() => { halo.opacity = 0.35 + 0.25 * Math.sin(uLife.value * 1.3); });
+  return spots.map(([x, y, z], i) => (
+    <group key={i} position={[x, y, z]}>
+      {[[0, 0.25, 0, 0.24], [0.5, 0.15, 0.3, 0.17], [-0.4, 0.12, -0.25, 0.15]].map(([a, b, c, r], k) => (
+        <mesh key={k} material={bloomMat} position={[a, b, c]}><sphereGeometry args={[r, 6, 4]} /></mesh>
+      ))}
+      <sprite material={halo} position={[0, 0.4, 0]} scale={3.2} />
+    </group>
+  ));
+}
+
+// Crystals floating round a point, each bobbing and turning as the ring slowly circles.
+const crystalMat = new THREE.MeshStandardMaterial({ color: '#a8f4ff', emissive: '#3fd6d0', emissiveIntensity: 1.1, roughness: 0.2, flatShading: true });
+const crystalGeo = new THREE.OctahedronGeometry(0.5, 0).scale(0.7, 1.4, 0.7);
+function Crystals({ position, count = 5, radius = 3.2 }) {
+  const ring = useRef(null);
+  useFrame(() => {
+    const t = uLife.value;
+    ring.current.rotation.y = t * 0.15;
+    ring.current.children.forEach((c, i) => {
+      if (!c.isMesh) return;
+      c.position.y = Math.sin(t * 0.9 + i * 1.7) * 0.4 + (i % 2) * 0.8;
+      c.rotation.y = t * (0.6 + i * 0.1);
+    });
+  });
+  return (
+    <group ref={ring} position={position}>
+      {Array.from({ length: count }, (_, i) => {
+        const a = (i / count) * Math.PI * 2;
+        return <mesh key={i} geometry={crystalGeo} material={crystalMat} position={[Math.cos(a) * radius, 0, Math.sin(a) * radius]} scale={0.8 + (i % 3) * 0.25} />;
+      })}
+      <pointLight color={TEAL} intensity={12} distance={12} decay={1.6} />
+    </group>
+  );
+}
+
+// Golden rings of light turning slowly round a point, on tilted axes.
+const haloRingMat = new THREE.MeshBasicMaterial({ color: GOLD, ...additive, opacity: 0.65 });
+function Orbits({ position }) {
+  const g = useRef(null);
+  useFrame(() => {
+    const t = uLife.value;
+    g.current.children[0].rotation.set(1.2, t * 0.4, 0.3);
+    g.current.children[1].rotation.set(-0.9, -t * 0.3, 0.6);
+  });
+  return (
+    <group ref={g} position={position}>
+      <mesh material={haloRingMat}><torusGeometry args={[2.4, 0.035, 6, 64]} /></mesh>
+      <mesh material={haloRingMat}><torusGeometry args={[3.1, 0.025, 6, 64]} /></mesh>
+    </group>
+  );
+}
+
+// Rocks hanging in the air, bobbing slowly, a faint glow beneath each.
+const floatGeo = crag(new THREE.DodecahedronGeometry(1, 0), 5, 0.15);
+function Hovering({ rocks, glowTex }) {
+  const g = useRef(null);
+  useFrame(() => {
+    g.current.children.forEach((c, i) => {
+      c.position.y = rocks[i][1] + Math.sin(uLife.value * 0.5 + i * 2.1) * 0.6;
+      c.rotation.y = uLife.value * 0.08 * (i % 2 ? 1 : -1);
+    });
+  });
+  return (
+    <group ref={g}>
+      {rocks.map(([x, y, z, s], i) => (
+        <group key={i} position={[x, y, z]}>
+          <mesh geometry={floatGeo} material={highRock} scale={[s, s * 0.8, s]} />
+          <sprite position={[0, -s, 0]} scale={s * 3}><spriteMaterial map={glowTex} color={TEAL} opacity={0.45} {...additive} fog={false} /></sprite>
+        </group>
+      ))}
+    </group>
+  );
+}
+
+// Runes carved into old stone, glowing and fading: strokes drawn once into a small texture.
+let runeTex = null;
+const runes = () => {
+  if (runeTex) return runeTex;
+  const c = document.createElement('canvas');
+  c.width = 256; c.height = 32;
+  const g = c.getContext('2d');
+  g.strokeStyle = '#fff'; g.lineWidth = 2.2; g.lineCap = 'round';
+  for (let x = 10; x < 250; x += 20) {
+    g.beginPath();
+    g.moveTo(x, 6); g.lineTo(x, 26); // every rune a staff with a few branches
+    for (let k = 0; k < 2; k++) { const y = 8 + Math.random() * 14, d = Math.random() < 0.5 ? -6 : 6; g.moveTo(x, y); g.lineTo(x + d, y + (Math.random() < 0.5 ? -5 : 5)); }
+    g.stroke();
+  }
+  runeTex = new THREE.CanvasTexture(c);
+  return runeTex;
+};
+function Runes({ position, rotation, size }) {
+  const mat = useMemo(() => new THREE.MeshBasicMaterial({ color: TEAL, alphaMap: runes(), ...additive }), []);
+  useFrame(() => { mat.opacity = 0.45 + 0.4 * Math.sin(uLife.value * 1.4); });
+  return <mesh material={mat} position={position} rotation={rotation}><planeGeometry args={size} /></mesh>;
+}
+
+// Palms along the top of the beach all the way round an island, leaning out to sea. land: the island's size.
+function PalmGrove({ land, count = 7, offset = 0 }) {
+  return Array.from({ length: count }, (_, i) => {
+    const a = offset + (i / count) * Math.PI * 2 + Math.sin(i * 7.1) * 0.25, f = 0.9 + (i % 3) * 0.04;
+    const x = Math.cos(a) * land[0] * f, z = Math.sin(a) * land[2] * f;
+    return <Palm key={i} position={[x, topY(x, z, land), z]} turn={-a + Math.PI} lean={0.2 + (i % 2) * 0.12} scale={0.85 + (i % 3) * 0.15} />;
+  });
+}
+
+// Tropical flowers scattered over an island's green slopes: one instanced mesh, hibiscus reds, pinks and yellows.
+const blossomGeo = new THREE.IcosahedronGeometry(0.14, 0);
+const blossomMat = new THREE.MeshStandardMaterial({ roughness: 0.7, emissive: '#3a1010', emissiveIntensity: 0.4 });
+const BLOOMS = ['#e8445a', '#ff7fa8', '#ffb347', '#f2e86d', '#ffffff'].map((c) => new THREE.Color(c));
+function Blossoms({ land, count = 14, seed = 1 }) {
+  const ref = useRef(null);
+  useEffect(() => {
+    const m = new THREE.Matrix4(), rnd = (k) => { const x = Math.sin(seed * 91.7 + k * 12.9898) * 43758.5453; return x - Math.floor(x); };
+    for (let i = 0; i < count; i++) {
+      const a = rnd(i) * Math.PI * 2, f = 0.2 + rnd(i + 50) * 0.55;
+      const x = Math.cos(a) * land[0] * f, z = Math.sin(a) * land[2] * f;
+      m.makeScale(1, 0.6, 1).setPosition(x, topY(x, z, land) + 0.3, z);
+      ref.current.setMatrixAt(i, m);
+      ref.current.setColorAt(i, BLOOMS[i % BLOOMS.length]);
+    }
+    ref.current.instanceMatrix.needsUpdate = true;
+    ref.current.instanceColor.needsUpdate = true;
+  }, [land, count, seed]);
+  return <instancedMesh ref={ref} args={[blossomGeo, blossomMat, count]} />;
+}
 
 function Palm({ position, scale = 1, lean = 0.15, turn = 0 }) {
+  const crown = useRef(null);
+  useFrame(() => { // the crown sways in the sea wind
+    crown.current.rotation.z = Math.sin(uLife.value * 1.1 + turn * 3) * 0.08;
+    crown.current.rotation.x = Math.sin(uLife.value * 0.8 + turn * 5) * 0.05;
+  });
   return (
     <group position={position} scale={scale} rotation={[0, turn, lean]}>
-      <mesh material={M.wood} position={[0, 2, 0]}><cylinderGeometry args={[0.12, 0.2, 4, 6]} /></mesh>
-      <group position={[0, 4, 0]}>
+      {/* a trunk that curves as it rises, in three tapering sections */}
+      {[[0, 0.7, 0, 0.2, 0.17], [0.08, 2.05, -0.08, 0.17, 0.14], [0.3, 3.35, -0.18, 0.14, 0.12]].map(([x, y, rz, r0, r1], i) => (
+        <mesh key={i} material={M.wood} position={[x, y, 0]} rotation={[0, 0, rz]}><cylinderGeometry args={[r1, r0, 1.4, 7]} /></mesh>
+      ))}
+      <group ref={crown} position={[0.42, 4.05, 0]}>
+        {[[0.15, -0.15, 0], [-0.1, -0.2, 0.12], [0, -0.18, -0.15]].map((c, i) => (
+          <mesh key={`c${i}`} material={M.coconut} position={c}><sphereGeometry args={[0.13, 7, 5]} /></mesh>
+        ))}
         {Array.from({ length: 7 }, (_, i) => (
-          <mesh key={i} geometry={frondGeo} material={M.frond} rotation={[0, (i / 7) * Math.PI * 2, 1.15 + (i % 2) * 0.25]} />
+          <mesh key={i} geometry={frondGeo} material={M.frond} rotation={[0, (i / 7) * Math.PI * 2 + i * 0.3, 0.75 + (i % 3) * 0.2]} />
         ))}
       </group>
     </group>
@@ -442,8 +735,6 @@ function Palm({ position, scale = 1, lean = 0.15, turn = 0 }) {
 function Lighthouse({ position, glowTex, still, stage, beach = false, bare = false }) {
   const beam = useRef(null);
   const beamMat = useRef(null);
-  const geo = useMemo(() => isleGeo(4), []);
-  const sandGeo = useMemo(() => isleGeo(15), []);
   const shader = useMemo(() => ({ ...beamShader, uniforms: THREE.UniformsUtils.clone(beamShader.uniforms) }), []);
   useFrame((_, dt) => {
     if (!still) beam.current.rotation.y += Math.min(dt, 0.05) * 0.7;
@@ -451,13 +742,17 @@ function Lighthouse({ position, glowTex, still, stage, beach = false, bare = fal
   });
   return (
     <group position={position}>
-      {!bare && <mesh geometry={geo} material={rock} scale={[13, 5, 10]} position={[0, -1.2, 0]} />}
+      {!bare && <Land size={[13, 5, 10]} />}
       {beach && (
         <>
-          <mesh geometry={sandGeo} material={M.sand} scale={[16, 1.3, 12.5]} position={[0, -0.9, 0]} />
           {[[9, 4, 0.2], [10, -3, -0.25], [-9.5, 5, 0.3], [4, 8, 0.15]].map(([x, z, lean], i) => (
             <Palm key={i} position={[x, topY(x, z, [13, 5, 10]) + 0.2, z]} lean={lean} turn={i * 1.9} scale={0.9 + (i % 2) * 0.25} />
           ))}
+          <Glowflora glowTex={glowTex} spots={[[7, 6], [-7, 6.5], [11, -2], [-11, -1], [2, 8.5]].map(([x, z]) => [x, topY(x, z, [13, 5, 10]) + 0.1, z])} />
+          <PalmGrove land={[13, 5, 10]} count={6} offset={0.5} />
+          <Blossoms land={[13, 5, 10]} seed={3} />
+          <Motes position={[0, 1.5, 0]} spread={[12, 9, 9]} />
+          <Shore size={[17, 13.5]} />
         </>
       )}
       <mesh position={[0, 7, 0]}>
@@ -491,13 +786,14 @@ function Lighthouse({ position, glowTex, still, stage, beach = false, bare = fal
 
 // Island of Knowledge: an ancient academy, a colonnaded hall beside a domed library, lamplight within.
 function Academy({ position, glowTex }) {
-  const geo = useMemo(() => isleGeo(11), []);
   const cols = [];
   for (const x of [-3, -1.5, 0, 1.5, 3]) for (const z of [-1.7, 1.7]) cols.push([x, z]);
   return (
     <group position={position} rotation={[0, 0.6, 0]}>
-      <mesh geometry={geo} material={rock} scale={[12, 4, 10]} position={[0, -1.2, 0]} />
-      <group position={[-1.5, 2.3, 0]}>
+      <Land size={[12, 4, 10]} />
+      <PalmGrove land={[12, 4, 10]} count={7} />
+      <Blossoms land={[12, 4, 10]} seed={5} count={18} />
+      <group position={[-1.5, 2.9, 0]}>
         <mesh material={M.stone} position={[0, 0.3, 0]}><boxGeometry args={[8, 0.6, 5]} /></mesh>
         <mesh material={M.stone} position={[0, 0.75, 0]}><boxGeometry args={[7.2, 0.3, 4.3]} /></mesh>
         {cols.map(([x, z]) => (
@@ -509,7 +805,7 @@ function Academy({ position, glowTex }) {
         ))}
         <sprite position={[0, 2.2, 0]} scale={5}><spriteMaterial map={glowTex} color={C.glow} opacity={0.7} {...glowProps} /></sprite>
       </group>
-      <group position={[4.6, 2.1, -0.6]}>
+      <group position={[4.6, 2.7, -0.6]}>
         <mesh material={M.stone} position={[0, 1.6, 0]}><cylinderGeometry args={[1.8, 1.9, 3.2, 16]} /></mesh>
         <mesh material={M.patina} position={[0, 3.2, 0]}><sphereGeometry args={[1.9, 16, 8, 0, Math.PI * 2, 0, Math.PI / 2]} /></mesh>
         {[0, 1, 2, 3].map((i) => (
@@ -519,6 +815,9 @@ function Academy({ position, glowTex }) {
         ))}
       </group>
       <pointLight position={[0, 4, 2]} color={C.glow} intensity={25} distance={16} decay={1.6} />
+      <Crystals position={[4.6, 7.4, -0.6]} />
+      <Motes position={[0, 2.5, 0]} spread={[10, 8, 8]} color="#a8f4ff" />
+      <Shore size={[13.5, 11.5]} />
     </group>
   );
 }
@@ -540,8 +839,6 @@ const fallShader = {
 
 // Island of Abilities: lush and tropical, palms on the shore, jungle on the slopes, a waterfall off a cliff.
 function Tropical({ position, still, glowTex }) {
-  const geo = useMemo(() => isleGeo(12), []);
-  const sandGeo = useMemo(() => isleGeo(13), []);
   const fall = useRef(null);
   const shader = useMemo(() => ({ ...fallShader, uniforms: THREE.UniformsUtils.clone(fallShader.uniforms) }), []);
   const cliff = useMemo(() => crag(new THREE.CylinderGeometry(2.6, 4.2, 9, 9, 4), 7, 0.1), []);
@@ -553,11 +850,12 @@ function Tropical({ position, still, glowTex }) {
   useFrame((_, dt) => { if (!still) fall.current.uniforms.uTime.value += Math.min(dt, 0.05); });
   return (
     <group position={position} rotation={[0, 0.75, 0]}>
-      <mesh geometry={sandGeo} material={M.sand} scale={[16.5, 1.4, 13]} position={[0, -1, 0]} />
-      <mesh geometry={geo} material={M.grass} scale={[14, 6, 11]} position={[0, -1.2, 0]} />
+      <Land size={[14, 6, 11]} />
       {trees.map(([x, y, z, r, h], i) => (
         <mesh key={i} material={M.jungle} position={[x, y + h / 2, z]}><coneGeometry args={[r, h, 7]} /></mesh>
       ))}
+      <Blossoms land={[14, 6, 11]} seed={7} count={34} />
+      <PalmGrove land={[14, 6, 11]} count={5} offset={1.2} />
       {[[11, 4], [12, -2], [-11, 5], [-12, -3], [5, 8.5], [-4, -8.8]].map(([x, z], i) => (
         <Palm key={i} position={[x, topY(x, z, [14, 6, 11]) + 0.1, z]} lean={0.2 + (i % 3) * 0.08} turn={i * 1.3} scale={0.9 + (i % 2) * 0.2} />
       ))}
@@ -567,34 +865,43 @@ function Tropical({ position, still, glowTex }) {
         <shaderMaterial ref={fall} args={[shader]} transparent depthWrite={false} side={THREE.DoubleSide} />
       </mesh>
       <sprite position={[0, 3.4, 6.4]} scale={[5, 2.5, 1]}><spriteMaterial map={glowTex} color="#cfe3e3" opacity={0.5} {...glowProps} /></sprite>
+      <Glowflora glowTex={glowTex} spots={trees.map(([x, y, z, r]) => [x + r * 1.1, y, z + r * 0.4])} />
+      <Motes position={[0, 3, 0]} spread={[13, 10, 10]} count={55} color="#b4f7c8" />
+      <Shore size={[18, 14.5]} />
     </group>
   );
 }
 
 // Island of Achievements: a high mountain crowned with a gilded obelisk that catches the light.
 function Summit({ position, glowTex }) {
-  const mountain = useMemo(() => crag(new THREE.ConeGeometry(15, 24, 12, 6), 11, 0.2), []);
+  const mountain = useMemo(() => paint(crag(new THREE.ConeGeometry(15, 24, 24, 12), 11, 0.16), 10, 0.4, 21), []); // rainforest up the flanks, bare rock at the top
   return (
     <group position={position}>
-      <mesh geometry={mountain} material={highRock} position={[0, 10, 0]} />
+      <mesh geometry={mountain} material={landMat} position={[0, 10, 0]} />
+      <Land size={[17, 1.6, 17]} />
+      <PalmGrove land={[17, 1.6, 17]} count={9} />
       <group position={[0, 21.6, 0]}>
         <mesh material={M.stone} position={[0, 0.4, 0]}><boxGeometry args={[3, 0.8, 3]} /></mesh>
         <mesh material={M.stone} position={[0, 4.3, 0]} rotation={[0, Math.PI / 4, 0]}><cylinderGeometry args={[0.5, 0.95, 7, 4]} /></mesh>
         <mesh material={M.gold} position={[0, 8.35, 0]} rotation={[0, Math.PI / 4, 0]}><coneGeometry args={[0.55, 1.1, 4]} /></mesh>
         <sprite position={[0, 8.4, 0]} scale={7}><spriteMaterial map={glowTex} color={C.glow} opacity={0.8} {...glowProps} /></sprite>
         <pointLight position={[0, 8.5, 0]} color={C.glow} intensity={30} distance={22} decay={1.6} />
+        <Orbits position={[0, 4.5, 0]} />
+        <Motes position={[0, -1, 0]} spread={[5, 11, 5]} count={30} color={GOLD} />
       </group>
+      <Shore size={[17, 17]} />
     </group>
   );
 }
 
 // Final Destination: a quiet harbour, a wooden dock reaching out toward the arriving ship, lamps lit at its end.
 function Harbour({ position, glowTex }) {
-  const geo = useMemo(() => isleGeo(14), []);
   const facing = Math.atan2(-position[0], -position[2]); // the dock points back toward where the voyage began
   return (
     <group position={position} rotation={[0, facing, 0]}>
-      <mesh geometry={geo} material={rock} scale={[9, 2.5, 7]} position={[0, -1.2, 0]} />
+      <Land size={[9, 1.8, 7]} />
+      <PalmGrove land={[9, 1.8, 7]} count={5} offset={2} />
+      <Blossoms land={[9, 1.8, 7]} seed={9} count={8} />
       <mesh material={M.wood} position={[0, 0.9, 11]}><boxGeometry args={[2.2, 0.18, 12]} /></mesh>
       {[6, 8.5, 11, 13.5, 16].flatMap((z) => [-1, 1].map((x) => (
         <mesh key={`${x}${z}`} material={M.wood} position={[x, -0.1, z]}><cylinderGeometry args={[0.12, 0.14, 2.4, 6]} /></mesh>
@@ -606,7 +913,7 @@ function Harbour({ position, glowTex }) {
           <sprite position={[0, 2.1, 0]} scale={2.2}><spriteMaterial map={glowTex} color={C.glow} {...glowProps} /></sprite>
         </group>
       ))}
-      <group position={[0, 1.1, 1.5]}>
+      <group position={[0, 1.5, 1.5]}>
         <mesh material={M.wood} position={[0, 1, 0]}><boxGeometry args={[3, 2, 2.4]} /></mesh>
         {[1, -1].map((sd) => (
           <mesh key={sd} material={M.wood} position={[0, 2.35, sd * 0.68]} rotation={[sd * 0.6, 0, 0]}><boxGeometry args={[3.3, 0.12, 1.7]} /></mesh>
@@ -614,6 +921,8 @@ function Harbour({ position, glowTex }) {
         <mesh material={M.lamp} position={[0.6, 1.1, 1.21]}><planeGeometry args={[0.5, 0.6]} /></mesh>
       </group>
       <pointLight position={[0, 3, 16]} color={C.glow} intensity={14} distance={12} decay={1.6} />
+      <Motes position={[0, 1.2, 9]} spread={[5, 4, 9]} count={35} color={GOLD} />
+      <Shore size={[10.5, 8.5]} />
     </group>
   );
 }
@@ -625,7 +934,6 @@ function TreasureIsland({ position, glowTex }) {
   const halo = useRef(null);
   const sparks = useRef(null);
   const open = useRef(0);
-  const geo = useMemo(() => isleGeo(7), []);
   const wood = useMemo(() => new THREE.MeshStandardMaterial({ color: '#4a2f1a', roughness: 0.8 }), []);
   const brass = useMemo(() => new THREE.MeshStandardMaterial({ color: C.gold, roughness: 0.35, metalness: 0.8 }), []);
   const sparkPos = useMemo(() => {
@@ -654,16 +962,30 @@ function TreasureIsland({ position, glowTex }) {
 
   return (
     <group position={position}>
-      <mesh geometry={geo} material={rock} scale={[9, 3.4, 7]} position={[0, -0.9, 0]} />
+      <Land size={[9, 3.4, 7]} />
+      <PalmGrove land={[9, 3.4, 7]} count={6} offset={0.8} />
+      <Blossoms land={[9, 3.4, 7]} seed={11} count={8} />
+      {/* A wreck run aground on the beach: the broken half of a hull, ribs showing, a snapped mast. */}
+      <group position={[7.6, 0.1, 4.6]} rotation={[0.12, -0.9, 0.35]}>
+        <mesh material={M.hull} rotation={[0, 0, Math.PI / 2]}><cylinderGeometry args={[1.3, 1.1, 5.5, 12, 1, true, Math.PI * 0.55, Math.PI * 0.9]} /></mesh>
+        {[-2, -1, 0, 1, 2].map((y) => (
+          <mesh key={y} material={M.hull} position={[y * 1.05, 0, 0]} rotation={[0, Math.PI / 2, 0]}><torusGeometry args={[1.25, 0.07, 5, 12, Math.PI * 0.9]} /></mesh>
+        ))}
+        <mesh material={M.wood} position={[0.4, 1.4, 0.2]} rotation={[0.3, 0, -0.5]}><cylinderGeometry args={[0.1, 0.13, 3.2, 6]} /></mesh>
+      </group>
       {/* Ruins: broken columns of an older temple, one fallen, an arch still standing behind. */}
       {[[-3, -1.8, 2.4], [3, -1.4, 1.5], [-3.6, 1.6, 3.1], [1.6, -2.8, 1.1]].map(([x, z, h]) => (
-        <mesh key={`${x}${z}`} material={M.stone} position={[x, topY(x, z, [9, 3.4, 7], -0.9) + h / 2, z]}><cylinderGeometry args={[0.28, 0.32, h, 8]} /></mesh>
+        <mesh key={`${x}${z}`} material={M.stone} position={[x, topY(x, z, [9, 3.4, 7]) + h / 2, z]}><cylinderGeometry args={[0.28, 0.32, h, 8]} /></mesh>
       ))}
-      <mesh material={M.stone} position={[2.6, topY(2.6, 1.8, [9, 3.4, 7], -0.9) + 0.3, 1.8]} rotation={[0, 0.7, Math.PI / 2]}><cylinderGeometry args={[0.28, 0.3, 3, 8]} /></mesh>
-      <group position={[0, topY(0, -3.2, [9, 3.4, 7], -0.9), -3.2]}>
+      <mesh material={M.stone} position={[2.6, topY(2.6, 1.8, [9, 3.4, 7]) + 0.3, 1.8]} rotation={[0, 0.7, Math.PI / 2]}><cylinderGeometry args={[0.28, 0.3, 3, 8]} /></mesh>
+      <group position={[0, topY(0, -3.2, [9, 3.4, 7]), -3.2]}>
         {[-1.3, 1.3].map((x) => <mesh key={x} material={M.stone} position={[x, 1.6, 0]}><boxGeometry args={[0.6, 3.2, 0.6]} /></mesh>)}
         <mesh material={M.stone} position={[0, 3.4, 0]}><boxGeometry args={[3.4, 0.5, 0.7]} /></mesh>
+        <Runes position={[0, 3.4, 0.37]} size={[3.1, 0.38]} />
+        {[-1.3, 1.3].map((x) => <Runes key={x} position={[x, 1.7, 0.31]} rotation={[0, 0, Math.PI / 2]} size={[2.6, 0.4]} />)}
       </group>
+      <Motes position={[0, 2, 0]} spread={[8, 7, 6]} count={35} />
+      <Shore size={[10.5, 8.5]} />
       <group
         position={[0, 2.5, 0]}
         scale={2.2}

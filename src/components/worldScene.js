@@ -65,9 +65,14 @@ const canvasTexture = (w, h, draw) => {
 // for the storm clearing at the final destination.
 const NIGHT = {
   zenith: C.zenith, horizon: C.horizon, moonGlow: C.moonGlow, moon: C.moon, deep: C.deep, hemi: '#1a4450', key: '#b9e1ee', cloud: '#0b131c', glint: C.glint, mist: '#24727a',
-  dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1,
+  dir: [0.12, 0.4, -1], disc: 1, discCos: 0.98775, stars: 1, fogNear: 30, fogFar: 210, mistA: 0.36, clouds: 1, deck: 0, rain: 0, sea: 1, bolt: 0, keyI: 2.4, hemiI: 1, night: 1, dead: 1, land: '#0a1b25', stack: '#04090b',
 };
 export const WEATHER = {
+  // A South Pacific day: deep blue sky, white cumulus, turquoise sea, a high sun; no dead trees (dead: 0).
+  tropical: {
+    ...NIGHT, zenith: '#2f86d6', horizon: '#bfe8f0', moonGlow: '#fff4cc', moon: '#fffbea', deep: '#0b7385', hemi: '#bfe6f0', key: '#fff2d8', cloud: '#ffffff', glint: '#fff8e0', mist: '#e6f6f8',
+    dir: [-0.15, 0.55, -1], discCos: 0.9986, stars: 0, fogNear: 70, fogFar: 300, mistA: 0.08, clouds: 0.3, deck: 1, sea: 0.85, keyI: 4.4, hemiI: 3.2, night: 0, dead: 0, land: '#3f7a45', stack: '#5a5045', // green islands, brown basalt
+  },
   // The forgotten world: void-black sky, mist on a deep-ocean sea, light hidden low behind the clouds.
   forgotten: {
     ...NIGHT, zenith: '#101820', horizon: '#294B50', moonGlow: '#A5A18B', moon: '#A5A18B', deep: '#122630', hemi: '#294B50', key: '#A5A18B', cloud: '#1c2a30', glint: '#A5A18B', mist: '#3b5a5c',
@@ -323,7 +328,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     m.position.set(...p);
     root.add(m);
   });
-  const shadowMat = track(new THREE.MeshBasicMaterial({ color: '#010405' }));
+  const shadowMat = track(new THREE.MeshBasicMaterial({ color: '#010405', transparent: true }));
   const rockMat = track(new THREE.MeshStandardMaterial({ color: '#04090b', roughness: 1 }));
   // ---- An uncharted archipelago: islands scattered all round the horizon, half lost in the fog,
   // crowned with sea stacks and dead trees; a few show a light nobody can explain.
@@ -528,7 +533,7 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   const live = (p) => Object.fromEntries(Object.entries(p).map(([k, v]) => [k,
     typeof v === 'string' ? new THREE.Color(v) : Array.isArray(v) ? new THREE.Vector3(...v).normalize() : v]));
   const targets = Object.fromEntries(Object.entries(WEATHER).map(([k, v]) => [k, live(v)]));
-  const W = live(WEATHER.forgotten); // the weather right now, easing toward the chosen one
+  const W = live(WEATHER.tropical); // the weather right now, easing toward the chosen one
   const dawn = live(DAWN);
   const COLS = ['zenith', 'horizon', 'moonGlow', 'moon', 'deep', 'hemi', 'key', 'cloud'];
   const out = Object.fromEntries(COLS.map((k) => [k, new THREE.Color()]));
@@ -537,10 +542,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   // shipAt: where the ship floats. dawn 0..1 turns night into sunrise, fog 0..1 rolls in a fog bank,
   // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
   // over a few seconds (at once with snap). onLightning: called when lightning strikes.
-  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, glow = 0, weather = 'forgotten', snap = false, onLightning }) {
+  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, glow = 0, weather = 'tropical', snap = false, onLightning }) {
     U.uTime.value = t;
 
-    const goal = targets[weather] || targets.forgotten;
+    const goal = targets[weather] || targets.tropical;
     const k = snap ? 1 : 1 - Math.exp(-dt * 0.8);
     for (const key in W) {
       const v = W[key];
@@ -647,6 +652,10 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     });
     mistMat.color.copy(W.mist);
     mistMat.opacity = W.mistA;
+    shadowMat.opacity = W.dead; // the dead, twisted trees belong to the dark weathers
+    shadowMat.visible = W.dead > 0.02;
+    islandMat.color.copy(W.land); // the scattered islands and sea stacks take the weather's colours
+    rockMat.color.copy(W.stack);
     U.uStars.value = W.stars * (1 - 0.3 * d);
     U.uFog.value = fog;
     scene.fog.color.copy(U.uHorizon.value);
