@@ -345,7 +345,8 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   const haloMat = track(new THREE.SpriteMaterial({ map: glowTex, color: C.glow, blending: THREE.AdditiveBlending, transparent: true, depthWrite: false, fog: false }));
 
   // ---- Ship
-  const { ship, lanterns, flag, flagBase, sails } = buildShip(track, haloMat);
+  const { ship, lanterns, flag, flagBase, sails, rim, lit, moonSpot, rigging } = buildShip(track, haloMat);
+  const ROPE = new THREE.Color('#0e0905'), ROPE_LIT = new THREE.Color('#7d8c96'), RIM = new THREE.Color(0.55, 0.66, 0.82);
   ship.rotation.order = 'YZX'; // added to the scene by World.jsx, so it can take pointer events
   ship.scale.setScalar(SHIP_SCALE);
   // Mirror image of the ship in the sea: a flipped, see-through copy drawn after the water (ignoring its depth,
@@ -671,7 +672,16 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     reflection.position.set(sx, ship.position.y + 0.1 * SHIP_SCALE, sz);
     reflection.rotation.set(-ship.rotation.x, heading, -ship.rotation.z, 'YZX');
 
-    lanterns.forEach((l, i) => { l.intensity = l.userData.base * (1 + glow * 1.6) * (0.82 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 6.3 + i)); });
+    // How dark the scene is (0 by day, 1 by night, rain or storm), from the eased ambient light, so the ship's
+    // own light fades in and out with the weather instead of switching.
+    const amb = (0.2126 * out.hemi.r + 0.7152 * out.hemi.g + 0.0722 * out.hemi.b) * V.hemiI;
+    const dark = 1 - smooth(amb, 0.3, 1.2);
+    const f = U.uFlash.value; // lightning
+    rim.value.copy(RIM).multiplyScalar(0.3 * dark + 0.8 * f);
+    moonSpot.intensity = 1.4 * dark + 5 * f;
+    rigging.color.copy(ROPE).lerp(ROPE_LIT, 0.5 * dark + 0.5 * Math.min(1, f));
+    lit.forEach((m) => { m.roughness = m.userData.rough * (1 - 0.45 * Math.min(1, V.rain)); }); // wet sheen in the rain
+    lanterns.forEach((l, i) => { l.intensity = l.userData.base * (1 + glow * 1.6 + dark * 0.8) * (0.82 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 6.3 + i)); });
     fire.material.opacity = 0.55 + 0.25 * Math.sin(t * 9) * Math.sin(t * 4.1);
 
     const fp = flag.geometry.attributes.position;
@@ -974,6 +984,21 @@ function buildShip(track, haloMat) {
   const red = track(new THREE.MeshStandardMaterial({ color: '#b3261e', roughness: 0.5 }));
   const iron = track(new THREE.MeshStandardMaterial({ color: '#1d1d21', roughness: 0.45, metalness: 0.7 }));
   const glowMat = track(new THREE.MeshBasicMaterial({ color: C.glow }));
+  // Rim light: a cool edge glow that grows where a surface turns away from the camera, so it follows the
+  // ship's own shape. One shared colour, set each frame by how dark the weather is (and lightning).
+  const rim = { value: new THREE.Color(0, 0, 0) };
+  const withRim = (s) => {
+    s.uniforms.uRim = rim;
+    s.fragmentShader = 'uniform vec3 uRim;\n' + s.fragmentShader.replace('#include <emissivemap_fragment>',
+      '#include <emissivemap_fragment>\n  totalEmissiveRadiance += uRim * pow(1.0 - abs(dot(normal, normalize(vViewPosition))), 3.0);');
+  };
+  const lit = [hullMat, wood, darkWood, red, sailMat, skullSailMat, stripeSailMat, jibMat];
+  lit.forEach((m) => { m.onBeforeCompile = withRim; m.userData.rough = m.roughness; });
+  // Cool moonlight from high astern onto the sails and upper works; off by day.
+  const moonSpot = new THREE.SpotLight('#b8c8e0', 0, 0, 0.7, 0.8, 0);
+  moonSpot.position.set(-3, 12, 5);
+  moonSpot.target.position.set(0, 3.5, 0);
+  ship.add(moonSpot, moonSpot.target);
   const UP = new THREE.Vector3(0, 1, 0);
   const V = (x, y, z = 0) => new THREE.Vector3(x, y, z);
   const deck = 1.08;
@@ -1204,10 +1229,8 @@ function buildShip(track, haloMat) {
   });
   sag(tops[0], tops[1], 0.4);
   sag(tops[1], tops[2], 0.35);
-  ship.add(new THREE.LineSegments(
-    track(new THREE.BufferGeometry().setFromPoints(lines)),
-    track(new THREE.LineBasicMaterial({ color: '#0e0905', transparent: true, opacity: 0.85 })),
-  ));
+  const rigging = track(new THREE.LineBasicMaterial({ color: '#0e0905', transparent: true, opacity: 0.85 }));
+  ship.add(new THREE.LineSegments(track(new THREE.BufferGeometry().setFromPoints(lines)), rigging));
 
   // Jolly Roger on the main mast, streaming forward with the wind.
   const flagGeo = track(new THREE.PlaneGeometry(1.7, 1.06, 16, 8));
@@ -1250,5 +1273,5 @@ function buildShip(track, haloMat) {
     return light;
   });
 
-  return { ship, lanterns, sails, flag, flagBase: Float32Array.from(flagGeo.attributes.position.array) };
+  return { ship, lanterns, sails, flag, flagBase: Float32Array.from(flagGeo.attributes.position.array), rim, lit, moonSpot, rigging };
 }
