@@ -341,7 +341,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
       L.copy(S).addScaledVector(B, 18 + 50 * p).setY(4 + 14 * p);
     } else {
       // The open sea: the whole archipelago from high over the water; narrow screens stand further back.
-      const extra = Math.max(0, 1.5 - size.width / size.height) * 120;
+      const extra = Math.max(0, 2.3 - size.width / size.height) * 70; // ~16:9 still pulls back so the Island of Dreams, far right, stays in frame
       const C = tmp.a.set(ship.x, 0, ship.z - 40);
       P.copy(C).add(tmp.b.set(Math.sin(now * 0.03) * 8, 58 + extra * 0.45, 88 + extra));
       L.copy(C).setY(2);
@@ -364,10 +364,13 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     snapped.current = true;
 
     if (phase !== 'sea') return;
+    const head = document.querySelector('.xp-isle')?.getBoundingClientRect().bottom ?? 0; // the title block
     document.querySelectorAll('[data-isle]').forEach((el) => {
       const i = exploreIsle(el.dataset.isle);
       const v = tmp.b.set(ship.x + i.at[0], (i.top ?? 6) + 6, ship.z + i.at[1]).project(cam);
-      el.style.transform = `translate(${(v.x * 0.5 + 0.5) * size.width}px, ${(-v.y * 0.5 + 0.5) * size.height}px)`;
+      el._h ??= el.offsetHeight; // the label hangs above its anchor point by its own height
+      const y = Math.max((-v.y * 0.5 + 0.5) * size.height, head + 8 + el._h); // a tall island's label never slides under the title
+      el.style.transform = `translate(${(v.x * 0.5 + 0.5) * size.width}px, ${y}px)`;
       el.style.visibility = v.z < 1 ? '' : 'hidden';
     });
   }
