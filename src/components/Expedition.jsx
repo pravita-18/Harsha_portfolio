@@ -22,7 +22,7 @@ const STORY = {
   final: () => <Contact />,
 };
 
-const WEATHERS = [['night', 'Moonlit night'], ['tropical', 'Tropical day'], ['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['rain', 'Rainy'], ['fog', 'Foggy'], ['snow', 'Snow'], ['spring', 'Spring'], ['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['storm', 'Ocean storm']];
+const WEATHERS = [['night', 'Moonlit night'], ['tropical', 'Tropical day'], ['sunny', 'Sunny'], ['cloudy', 'Cloudy'], ['rain', 'Rainy'],['snow', 'Snow'], ['spring', 'Spring'], ['sunrise', 'Sunrise'], ['sunset', 'Sunset'], ['storm', 'Ocean storm']];
 
 // The expedition, over the 3D world: the unknown ocean, the crossing, then the open sea among seven islands, each
 // holding part of the story. Phases: ocean | voyage | sea | sailing | island. Sends 'trip' events to World.jsx

@@ -106,10 +106,6 @@ export const WEATHER = {
     ...NIGHT, zenith: '#141a46', horizon: '#e07a48', moonGlow: '#ff8f45', moon: '#ff9a4a', deep: '#14182a', hemi: '#6a4a5e', key: '#ffae6a', cloud: '#2b1a2a', glint: '#ffb066', mist: '#7a4a5a',
     dir: [-0.02, 0.13, -1], discCos: 0.995, stars: 0.2, fogNear: 40, fogFar: 230, mistA: 0.25, clouds: 0.9, deck: 0.5, sea: 0.9, keyI: 2.6, hemiI: 1.2, night: 0,
   },
-  fog: {
-    ...NIGHT, zenith: '#13232b', horizon: '#4a6668', moonGlow: '#7fa4a6', moon: '#d4e2e2', deep: '#0d1e22', hemi: '#4a6a70', key: '#9cb8bc', cloud: '#33464c', glint: '#8fb4b4', mist: '#6f8e90',
-    disc: 0, stars: 0, fogNear: 4, fogFar: 75, mistA: 0.6, sea: 0.6, keyI: 1.2, hemiI: 1.6,
-  },
   rain: {
     ...NIGHT, zenith: '#0a141c', horizon: '#22363c', moonGlow: '#2e4a50', moon: '#9fb4b8', deep: '#041214', hemi: '#20363c', key: '#7f9ca4', cloud: '#0e171c', glint: '#4f8088', mist: '#2f4a50',
     disc: 0, stars: 0, fogNear: 15, fogFar: 130, mistA: 0.4, clouds: 1.15, deck: 1, rain: 1, sea: 1.3, bolt: 0.05, keyI: 1.3, hemiI: 1.1,
@@ -352,6 +348,25 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   const { ship, lanterns, flag, flagBase, sails } = buildShip(track, haloMat);
   ship.rotation.order = 'YZX'; // added to the scene by World.jsx, so it can take pointer events
   ship.scale.setScalar(SHIP_SCALE);
+  // Mirror image of the ship in the sea: a flipped, see-through copy drawn after the water (ignoring its depth,
+  // since it lies "under" it) and before the ship, so the real hull still covers it at the waterline.
+  // shortcut: it also shows through anything else in front of it (e.g. a nearby rock); a real Reflector pass would fix that.
+  ship.traverse((o) => { o.renderOrder = 2; });
+  const reflection = ship.clone();
+  const mirrorMats = new Map();
+  reflection.traverse((o) => {
+    if (o.isLight || o.isSprite) { o.visible = false; return; }
+    if (!o.material) return;
+    if (!mirrorMats.has(o.material)) {
+      mirrorMats.set(o.material, track(Object.assign(o.material.clone(), {
+        transparent: false, blending: THREE.CustomBlending, opacity: 0.38, depthFunc: THREE.AlwaysDepth, depthWrite: false,
+      })));
+    }
+    o.material = mirrorMats.get(o.material);
+    o.renderOrder = 1;
+  });
+  reflection.scale.y = -SHIP_SCALE;
+  root.add(reflection);
 
   // ---- Islands on the horizon, one with a fire burning on it.
   const islandMat = track(new THREE.MeshStandardMaterial({ color: '#0a1b25', roughness: 1 }));
@@ -652,6 +667,9 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     const L = 3 * SHIP_SCALE, B = 0.9 * SHIP_SCALE;
     ship.rotation.z = Math.atan2(at(fwd, L) - at(fwd, -L), 2 * L) * 0.8;
     ship.rotation.x = -Math.atan2(at(side, B) - at(side, -B), 2 * B) * 0.7;
+    // Mirrored about the water line (0.05 * SHIP_SCALE above the ship's origin): pitch and roll flip sign.
+    reflection.position.set(sx, ship.position.y + 0.1 * SHIP_SCALE, sz);
+    reflection.rotation.set(-ship.rotation.x, heading, -ship.rotation.z, 'YZX');
 
     lanterns.forEach((l, i) => { l.intensity = l.userData.base * (1 + glow * 1.6) * (0.82 + 0.18 * Math.sin(t * 11 + i * 2) * Math.sin(t * 6.3 + i)); });
     fire.material.opacity = 0.55 + 0.25 * Math.sin(t * 9) * Math.sin(t * 4.1);
@@ -863,56 +881,24 @@ function flagTexture() {
   });
 }
 
-// Weathered dark canvas: sewn cloths, a reef band with reef points, bolt-rope edge, grime toward the foot,
-// and a few small tears at the foot (cut out via alpha). Also used as its own bump map.
-function sailTexture(skull) {
+// Clean cream canvas (kind: 'plain' | 'skull' | 'stripe'): sewn cloths, a bolt-rope edge, and either
+// the Jolly Roger or bold red-and-black stripes. Also used as its own bump map.
+function sailTexture(kind) {
   const t = canvasTexture(512, 512, (g, w, h) => {
-    const base = g.createLinearGradient(0, 0, 0, h);
-    base.addColorStop(0, '#1d2122');
-    base.addColorStop(0.7, '#121515');
-    base.addColorStop(1, '#090b0b');
-    g.fillStyle = base;
+    g.fillStyle = '#f1e6cc';
     g.fillRect(0, 0, w, h);
-    // fibre and stains
-    for (let i = 0; i < 2500; i++) {
-      g.fillStyle = `rgba(${Math.random() < 0.5 ? '0,0,0' : '160,140,110'},${Math.random() * 0.06})`;
+    if (kind === 'stripe') {
+      for (let x = 0; x < w; x += 64) { g.fillStyle = (x / 64) % 2 ? '#1c1414' : '#b3261e'; g.fillRect(x, 0, 64, h); }
+    }
+    for (let i = 0; i < 1500; i++) { // fibre
+      g.fillStyle = `rgba(120,95,60,${Math.random() * 0.05})`;
       g.fillRect(Math.random() * w, Math.random() * h, 1 + Math.random() * 3, 1 + Math.random() * 14);
     }
-    for (let i = 0; i < 7; i++) {
-      const x = Math.random() * w, y = h * (0.3 + Math.random() * 0.7), r = 20 + Math.random() * 60;
-      const st = g.createRadialGradient(x, y, 0, x, y, r);
-      st.addColorStop(0, 'rgba(15,10,5,0.25)');
-      st.addColorStop(1, 'rgba(15,10,5,0)');
-      g.fillStyle = st;
-      g.fillRect(x - r, y - r, r * 2, r * 2);
-    }
-    // sewn cloths: dark seam with a light double stitch either side
-    for (let x = 40; x < w; x += 48) {
-      g.fillStyle = 'rgba(0,0,0,0.35)'; g.fillRect(x, 0, 3, h);
-      g.fillStyle = 'rgba(190,170,140,0.12)'; g.fillRect(x - 3, 0, 1, h); g.fillRect(x + 5, 0, 1, h);
-    }
-    // reef band and reef points
-    g.fillStyle = 'rgba(0,0,0,0.25)'; g.fillRect(0, 70, w, 10);
-    g.fillStyle = 'rgba(200,180,150,0.35)';
-    for (let x = 14; x < w; x += 26) g.fillRect(x, 80, 2, 14);
+    // sewn cloths: a faint seam every cloth
+    for (let x = 40; x < w; x += 48) { g.fillStyle = 'rgba(90,70,40,0.18)'; g.fillRect(x, 0, 2, h); }
     // bolt rope round the edges
-    g.strokeStyle = 'rgba(20,14,8,0.8)'; g.lineWidth = 8; g.strokeRect(0, 0, w, h);
-    if (skull) jollyRoger(g, 256, 250, 1.9, '#d8d2c0', '#121515');
-    // ragged foot and small tears
-    g.globalCompositeOperation = 'destination-out';
-    g.beginPath();
-    g.moveTo(0, h);
-    for (let x = 0; x <= w; x += 10) g.lineTo(x, h - 4 - Math.random() * (Math.random() < 0.2 ? 60 : 12)); // centuries of wear
-    g.lineTo(w, h);
-    g.fill();
-    if (!skull) {
-      for (let i = 0; i < 12; i++) { // rips and holes, a few of them large
-        const big = i < 3 ? 3 : 1;
-        g.beginPath();
-        g.ellipse(40 + Math.random() * 430, 140 + Math.random() * 320, (2 + Math.random() * 4) * big, (6 + Math.random() * 12) * big, Math.random() * 0.6, 0, Math.PI * 2);
-        g.fill();
-      }
-    }
+    g.strokeStyle = '#6b4a2a'; g.lineWidth = 10; g.strokeRect(0, 0, w, h);
+    if (kind === 'skull') jollyRoger(g, 256, 250, 1.9, '#141010', '#f1e6cc');
   });
   t.anisotropy = 4;
   return t;
@@ -927,7 +913,7 @@ function plankTexture() {
       while (x < w) {
         const len = 140 + Math.random() * 160;
         const l = 32 + Math.random() * 14;
-        g.fillStyle = `hsl(${32 + Math.random() * 7}, ${13 + Math.random() * 9}%, ${l}%)`; // sun- and salt-bleached, around #8A765B
+        g.fillStyle = `hsl(${24 + Math.random() * 6}, ${45 + Math.random() * 10}%, ${l}%)`; // warm polished timber
         g.fillRect(x, r * rh, len, rh);
         for (let k = 0; k < 6; k++) { // grain
           g.strokeStyle = `rgba(0,0,0,${0.08 + Math.random() * 0.12})`;
@@ -977,16 +963,15 @@ function buildShip(track, haloMat) {
   const hullMat = track(new THREE.MeshStandardMaterial({ map: planks, bumpMap: planks, bumpScale: 2.5, roughness: 0.82, vertexColors: true }));
   const darkWood = track(new THREE.MeshStandardMaterial({ color: '#3a3227', roughness: 0.9 }));
   const brass = track(new THREE.MeshStandardMaterial({ color: C.gold, roughness: 0.35, metalness: 0.8 }));
-  const sail = (skull) => {
-    const tex = track(sailTexture(skull));
-    return track(new THREE.MeshStandardMaterial({
-      map: tex, bumpMap: tex, bumpScale: 1.5, alphaTest: 0.5, roughness: 0.95, side: THREE.DoubleSide, emissive: '#0d3236', emissiveIntensity: 0.4, // ghostly
-    }));
+  const sail = (kind) => {
+    const tex = track(sailTexture(kind));
+    return track(new THREE.MeshStandardMaterial({ map: tex, bumpMap: tex, bumpScale: 0.6, roughness: 0.9, side: THREE.DoubleSide }));
   };
-  const sailMat = sail(false);
-  const skullSailMat = sail(true);
-  const jibMat = track(new THREE.MeshStandardMaterial({ color: '#121515', roughness: 1, side: THREE.DoubleSide, emissive: '#0d3236', emissiveIntensity: 0.4 }));
-  const red = track(new THREE.MeshStandardMaterial({ color: '#6e1810', roughness: 0.6 }));
+  const sailMat = sail('plain');
+  const skullSailMat = sail('skull');
+  const stripeSailMat = sail('stripe');
+  const jibMat = track(new THREE.MeshStandardMaterial({ color: '#f1e6cc', roughness: 0.9, side: THREE.DoubleSide }));
+  const red = track(new THREE.MeshStandardMaterial({ color: '#b3261e', roughness: 0.5 }));
   const iron = track(new THREE.MeshStandardMaterial({ color: '#1d1d21', roughness: 0.45, metalness: 0.7 }));
   const glowMat = track(new THREE.MeshBasicMaterial({ color: C.glow }));
   const UP = new THREE.Vector3(0, 1, 0);
@@ -1036,8 +1021,7 @@ function buildShip(track, haloMat) {
       else if (nx > 0.75) uv.set([z * S, y * S], i * 2); // transom
       else uv.set([x * S, y * S], i * 2); // sides
       const k = y < 0.12 ? 0.32 : y < 0.2 ? 0.32 + (y - 0.12) / 0.08 * 0.68 : 1; // tar below the waterline
-      const weed = y > 0.12 && y < 0.5 ? 1 - Math.abs(y - 0.3) / 0.2 : 0; // a green-black stain of weed at the waterline
-      col.set([k * (1 - weed * 0.45), k * (0.95 - weed * 0.15), k * (0.9 - weed * 0.35)], i * 3);
+      col.set([k, k * 0.95, k * 0.9], i * 3);
     }
     merged.setAttribute('uv', new THREE.BufferAttribute(uv, 2));
     merged.setAttribute('color', new THREE.BufferAttribute(col, 3));
@@ -1078,12 +1062,21 @@ function buildShip(track, haloMat) {
       }
     }
   });
-  const waleGeo = track(new THREE.BoxGeometry(4.2, 0.05, 0.02));
-  for (const sd of [1, -1]) {
-    const wale = new THREE.Mesh(waleGeo, red);
-    wale.position.set(-0.4, 0.85, sd * (0.95 * halfBeam(0, 0.85) + 0.005));
-    ship.add(wale);
-  }
+  // Broad red band trimmed in gold, laid in short segments so it hugs the curving hull.
+  const band = (y, hgt, mat, out) => {
+    for (const sd of [1, -1]) {
+      for (let x = -1.7; x < 2.6; x += 0.1) {
+        const a = V(x, y, sd * (0.95 * halfBeam(x, y) + out)), b = V(x + 0.1, y, sd * (0.95 * halfBeam(x + 0.1, y) + out));
+        const m = new THREE.Mesh(track(new THREE.BoxGeometry(a.distanceTo(b) + 0.01, hgt, 0.02)), mat);
+        m.position.copy(a).lerp(b, 0.5);
+        m.rotation.y = -Math.atan2(b.z - a.z, b.x - a.x);
+        ship.add(m);
+      }
+    }
+  };
+  band(0.86, 0.22, red, 0.01);
+  band(0.98, 0.035, brass, 0.02);
+  band(0.74, 0.035, brass, 0.02);
   // Stern windows
   const winGeo = track(new THREE.PlaneGeometry(0.22, 0.26));
   [-0.42, 0, 0.42].forEach((z) => {
@@ -1118,6 +1111,21 @@ function buildShip(track, haloMat) {
   nest.position.set(1.7, deck + 4.98, 0);
   ship.add(nest);
   spar(V(3.2, 1.45), V(5.4, 2.35), 0.06);
+  // Figurehead: a golden sunburst on the bow, facing forward.
+  const sun = new THREE.Group();
+  const disc = new THREE.Mesh(track(new THREE.CylinderGeometry(0.3, 0.3, 0.12, 24)), track(new THREE.MeshStandardMaterial({ color: '#f2c14e', roughness: 0.4, metalness: 0.3 })));
+  disc.rotation.z = Math.PI / 2;
+  sun.add(disc);
+  const rayGeo = track(new THREE.ConeGeometry(0.09, 0.26, 6));
+  const rayMat = track(new THREE.MeshStandardMaterial({ color: '#e8742a', roughness: 0.5 }));
+  for (let k = 0; k < 12; k++) {
+    const a = (k / 12) * Math.PI * 2, ray = new THREE.Mesh(rayGeo, rayMat);
+    ray.position.set(0, Math.cos(a) * 0.4, Math.sin(a) * 0.4);
+    ray.rotation.x = a; // cone points outward from the disc
+    sun.add(ray);
+  }
+  sun.position.set(3.4, 1.4, 0);
+  ship.add(sun);
 
   // Square sails, bellied forward by the wind from astern.
   const sailGeo = (w, h, belly) => {
@@ -1140,7 +1148,7 @@ function buildShip(track, haloMat) {
   rig.forEach(([mx, set]) => {
     set.forEach(([w, h, y]) => {
       for (const sd of [1, -1]) yardEnds.push([V(mx + 0.1, deck + y + h / 2, sd * (w / 2 + 0.15)), mx, sd]);
-      const m = new THREE.Mesh(sailGeo(w, h, 0.32), mx === 0 && y === 1.8 ? skullSailMat : sailMat);
+      const m = new THREE.Mesh(sailGeo(w, h, 0.32), mx === 0 && y === 1.8 ? skullSailMat : mx < 0 ? stripeSailMat : sailMat);
       sails.push(m);
       m.position.set(mx + 0.12, deck + y, 0);
       m.rotation.y = Math.PI / 2;
