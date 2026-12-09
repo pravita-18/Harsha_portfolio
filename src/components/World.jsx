@@ -233,7 +233,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     const on = (e) => {
       const { phase } = e.detail;
       if (phase === 'voyage') {
-        if (still) { uTrip.value = 1; queueMicrotask(arrive); } else tw = gsap.to(uTrip, { value: 1, duration: 32, ease: 'power1.inOut', onComplete: arrive });
+        if (still) { uTrip.value = 1; queueMicrotask(arrive); } else tw = gsap.to(uTrip, { value: 1, duration: 32, ease: 'none', onComplete: arrive });
       }
       if (phase === 'sea' && tw?.isActive()) tw.progress(1);
       trip.phase = phase;
@@ -324,7 +324,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     const now = t.current, out = 1 - voyage.intro, { phase } = trip;
     const p = uTrip.value, e = p * p * (3 - 2 * p);
     // The ship: far out on the open sea, sailing in on the crossing, then wherever it last dropped anchor.
-    const at = phase === 'sea' ? sail : Object.assign(crossAt, { x: ship.x, z: ship.z + CROSSING * (1 - e) });
+    const at = phase === 'sea' ? sail : Object.assign(crossAt, { x: ship.x, z: ship.z + CROSSING * (1 - p) }); // a steady pace, no creeping start
     const heading = phase === 'sea' ? sail.heading : INBOUND;
     const S = want.s.set(at.x, 0, at.z);
     const B = want.f.set(Math.cos(heading), 0, -Math.sin(heading)), side = want.u.set(-B.z, 0, B.x); // bow, and to its right
@@ -358,7 +358,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     gl.toneMappingExposure = 1.2 * clamp01(voyage.intro / 0.3);
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
     world.update(now, dt, cam, {
-      shipAt: at, heading, speed: phase === 'voyage' ? 1 + Math.sin(Math.PI * p) : 1, glow: voyage.glow,
+      shipAt: at, heading, speed: 1, glow: voyage.glow,
       weather: weather.current, snap: still || !snapped.current, onLightning: sound.thunder,
     });
     snapped.current = true;
