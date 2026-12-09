@@ -953,7 +953,7 @@ function plankTexture() {
 
 // The ship is a big galleon: everything is modelled at 1 and the whole ship scaled up.
 const SHIP_SCALE = 1.6;
-const SPEED = 0.9; // headway, world units per second
+const SPEED = 0.45; // headway, world units per second
 
 // Half the hull's width at (x along the keel, y height): a pinched bow, tapered stern, rounded bilge,
 // and tumblehome (the sides curving back in toward the deck), as on a real galleon.

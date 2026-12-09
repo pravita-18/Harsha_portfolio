@@ -85,7 +85,7 @@ export function planRoute(from, dest, home) {
     const c = mid.clone().addScaledVector(perp, L * off);
     if (clear(c)) { p1 = c; break; }
   }
-  return { p0, p1, p2, dur: THREE.MathUtils.clamp(L / 9, 3.5, 9) };
+  return { p0, p1, p2, dur: THREE.MathUtils.clamp(L / 4.5, 7, 18) };
 }
 const wrapAngle = (a) => Math.atan2(Math.sin(a), Math.cos(a));
 // The Forgotten Isle draws nearer through its stage (approach), and the sky turns to moonlit night round it (mystic).
@@ -233,7 +233,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     const on = (e) => {
       const { phase } = e.detail;
       if (phase === 'voyage') {
-        if (still) { uTrip.value = 1; queueMicrotask(arrive); } else tw = gsap.to(uTrip, { value: 1, duration: 16, ease: 'power1.inOut', onComplete: arrive });
+        if (still) { uTrip.value = 1; queueMicrotask(arrive); } else tw = gsap.to(uTrip, { value: 1, duration: 32, ease: 'power1.inOut', onComplete: arrive });
       }
       if (phase === 'sea' && tw?.isActive()) tw.progress(1);
       trip.phase = phase;
@@ -358,7 +358,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     gl.toneMappingExposure = 1.2 * clamp01(voyage.intro / 0.3);
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
     world.update(now, dt, cam, {
-      shipAt: at, heading, speed: phase === 'voyage' ? 1 + 2 * Math.sin(Math.PI * p) : 1, glow: voyage.glow,
+      shipAt: at, heading, speed: phase === 'voyage' ? 1 + Math.sin(Math.PI * p) : 1, glow: voyage.glow,
       weather: weather.current, snap: still || !snapped.current, onLightning: sound.thunder,
     });
     snapped.current = true;
