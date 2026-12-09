@@ -250,6 +250,11 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
   useFrame((state, delta) => {
     const dt = Math.min(delta, 0.05); // clamp so returning to the tab doesn't jump
     if (!still) { t.current += dt; uLife.value += dt; }
+    // The pointer, eased: the camera drifts with it and the ship steers after it.
+    if (!still) {
+      pointer.current.x += (state.pointer.x - pointer.current.x) * 0.04;
+      pointer.current.y += (state.pointer.y - pointer.current.y) * 0.04;
+    }
     uDay.value += ((DAY.has(weather.current) ? 1 : 0) - uDay.value) * (still ? 1 : Math.min(1, dt * 0.8));
 
     if (!fired.current) {
@@ -290,11 +295,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     const look = (s, v) => v.set(ship.x + s.at[0], s.at[1], ship.z + s.at[2]).addScaledVector(tmp.right, -s.pan * panK);
     const lookAt = look(A, tmp.a).lerp(look(B, tmp.b), k);
 
-    // Subtle parallax: the camera drifts with the pointer.
-    if (!still) {
-      pointer.current.x += (state.pointer.x - pointer.current.x) * 0.04;
-      pointer.current.y += (state.pointer.y - pointer.current.y) * 0.04;
-    }
+    // Subtle parallax: the camera drifts with the pointer (eased at the top of the frame).
     const cam = state.camera;
     cam.position.set(ship.x + Math.sin(az) * d, h + pointer.current.y * 0.35, ship.z + Math.cos(az) * d)
       .addScaledVector(tmp.right, pointer.current.x * 0.8);
@@ -307,7 +308,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     uApproach.value = clamp01((voyage.stage - stageOf('landfall') + 1) / 1.6);
     gl.toneMappingExposure = lerp('exp') * (0.03 + 0.97 * clamp01(voyage.intro / 0.3)); // light comes up early, the camera keeps travelling
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
-    world.update(t.current, dt, cam, { shipAt: ship, dawn, mystic, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
+    world.update(t.current, dt, cam, { shipAt: ship, dawn, mystic, fog: lerp('fog'), glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder, steer: pointer.current });
 
     // Darken behind section text; ease off at dawn so the ending stays bright.
     const s = clamp01(voyage.stage * 1.6) * (1 - 0.45 * dawn) * (1 - 0.7 * mystic); // the island stage keeps the view clear
@@ -359,7 +360,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
     world.update(now, dt, cam, {
       shipAt: at, heading, speed: 1, glow: voyage.glow,
-      weather: weather.current, snap: still || !snapped.current, onLightning: sound.thunder,
+      weather: weather.current, snap: still || !snapped.current, onLightning: sound.thunder, steer: pointer.current,
     });
     snapped.current = true;
 
@@ -429,7 +430,7 @@ function Voyage({ still, small, onReady, scrim, entered, experience }) {
 
     gl.toneMappingExposure = 1.05;
     voyage.glow += ((voyage.hover ? 1 : 0) - voyage.glow) * Math.min(1, dt * 6);
-    world.update(t.current, dt, cam, { shipAt: sail, heading: sail.heading, glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder });
+    world.update(t.current, dt, cam, { shipAt: sail, heading: sail.heading, glow: voyage.glow, weather: weather.current, snap: still, onLightning: sound.thunder, steer: pointer.current });
     const el = scrim.current;
     if (el && el._s !== 0) { el._s = 0; el.style.opacity = 0; }
   }

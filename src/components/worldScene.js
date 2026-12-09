@@ -632,7 +632,12 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
   // mystic 0..1 turns any weather to the Forgotten Isle's moonlit night, speed: how fast the sea runs past the hull,
   // glow 0..1 brightens the lanterns (pointer hovering the ship). weather: a key of WEATHER, eased into
   // over a few seconds (at once with snap). onLightning: called when lightning strikes.
-  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, mystic = 0, speed = 1, glow = 0, weather = 'tropical', snap = false, onLightning }) {
+  // Steering after the pointer: where it points on the sea, and how far the ship may stray toward it.
+  const pointerRay = new THREE.Raycaster(), seaPlane = new THREE.Plane(new THREE.Vector3(0, 1, 0), 0);
+  const aim = new THREE.Vector3(), aimOff = new THREE.Vector3();
+  const REACH = 6;
+  const wrapTurn = (a) => Math.atan2(Math.sin(a), Math.cos(a)); // to -PI..PI
+  function update(t, dt, camera, { shipAt, heading = HEADING, dawn: d = 0, fog = 0, mystic = 0, speed = 1, glow = 0, weather = 'tropical', snap = false, onLightning, steer = { x: 0, y: 0 } }) {
     U.uTime.value = t;
 
     const goal = targets[weather] || targets.tropical;
@@ -662,15 +667,28 @@ export function createWorld(scene, { small = false, pixelRatio = 1, clear = [] }
     const fx = U.uFlow.value.x, fz = U.uFlow.value.y;
     const at = (v, k) => swell(sx + v.x * k + fx, sz + v.z * k + fz, t, V.sea);
     ship.position.set(sx, swell(sx + fx, sz + fz, t, V.sea) * 0.8 - 0.05 * SHIP_SCALE, sz);
-    U.uShip.value.set(sx, sz, heading);
     sails.forEach((m, i) => { m.scale.z = 1 + 0.07 * Math.sin(t * 1.3 + i * 0.7) + 0.03 * Math.sin(t * 3.1 + i); });
     ship.rotation.y = heading;
     const L = 3 * SHIP_SCALE, B = 0.9 * SHIP_SCALE;
     ship.rotation.z = Math.atan2(at(fwd, L) - at(fwd, -L), 2 * L) * 0.8;
     ship.rotation.x = -Math.atan2(at(side, B) - at(side, -B), 2 * B) * 0.7;
+    // Sailing toward the pointer (steer: eased screen position, -1..1): find the spot on the sea under it,
+    // move toward it (at most REACH from the ship's course, so it never runs into an island or out of shot)
+    // and turn the bow to face it, heeling a little into the turn.
+    pointerRay.setFromCamera(steer, camera);
+    if (pointerRay.ray.intersectPlane(seaPlane, aim)) {
+      aimOff.set(aim.x - sx, 0, aim.z - sz);
+      if (aimOff.length() > REACH) aimOff.setLength(REACH);
+    }
+    ship.position.x += aimOff.x;
+    ship.position.z += aimOff.z;
+    const turn = THREE.MathUtils.smoothstep(aimOff.length(), 0.5, 3) * wrapTurn(Math.atan2(-aimOff.z, aimOff.x) - heading);
+    ship.rotation.y += turn * 0.6;
+    ship.rotation.x += turn * 0.08;
+    U.uShip.value.set(ship.position.x, ship.position.z, ship.rotation.y); // foam and glint follow the steered hull
     // Mirrored about the water line (0.05 * SHIP_SCALE above the ship's origin): pitch and roll flip sign.
-    reflection.position.set(sx, ship.position.y + 0.1 * SHIP_SCALE, sz);
-    reflection.rotation.set(-ship.rotation.x, heading, -ship.rotation.z, 'YZX');
+    reflection.position.set(ship.position.x, ship.position.y + 0.1 * SHIP_SCALE, ship.position.z);
+    reflection.rotation.set(-ship.rotation.x, ship.rotation.y, -ship.rotation.z, 'YZX');
 
     // How dark the scene is (0 by day, 1 by night, rain or storm), from the eased ambient light, so the ship's
     // own light fades in and out with the weather instead of switching.
